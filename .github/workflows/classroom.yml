@@ -1,0 +1,31 @@
+name: Autograding Tests
+'on':
+- push
+- repository_dispatch
+permissions:
+  checks: write
+  actions: read
+  contents: read
+jobs:
+  run-autograding-tests:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-classroom[bot]'
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    - name: hello world test
+      id: hello-world-test
+      uses: classroom-resources/autograding-command-grader@v1
+      with:
+        test-name: hello world test
+        setup-command: python -m venv myenv && . ./myenv/bin/activate && pip install
+          -r requirements.txt &&  gdown https://drive.google.com/uc?id=15gzmDp-cFtM1BuU1ZPhN3NMyTiMaKaoC
+        command: ". ./myenv/bin/activate && pytest solution_test_1_hello_world.py"
+        timeout: 10
+        max-score: 1
+    - name: Autograding Reporter
+      uses: classroom-resources/autograding-grading-reporter@v1
+      env:
+        HELLO-WORLD-TEST_RESULTS: "${{steps.hello-world-test.outputs.result}}"
+      with:
+        runners: hello-world-test
