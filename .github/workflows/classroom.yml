@@ -59,77 +59,85 @@ jobs:
         command: ". ./myenv/bin/activate && pytest test_5_object_detection_image_content.py"
         timeout: 10
         max-score: 2
-    - name: t2
-      id: t2
+    - name: test_6_object_detection_video_creation
+      id: test_6_object_detection_video_creation
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t2
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '2'
+        test-name: test_6_object_detection_video_creation
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1vV2n-XXTKM6yJasSK4gPBoyUOsQukOHP"
+        command: ". ./myenv/bin/activate && pytest test_6_object_detection_video_creation.py"
         timeout: 10
-    - name: t7
-      id: t7
+    - name: test_7_object_detection_video_content
+      id: test_7_object_detection_video_content
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t7
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '7'
+        test-name: test_7_object_detection_video_content
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=16EtmIMS9gi7ngsiPgOy5_TQkqnV9XKdu"
+        command: ". ./myenv/bin/activate && pytest test_7_object_detection_video_content.py"
         timeout: 10
-    - name: t8
-      id: t8
+    - name: test_8_tagging
+      id: test_8_tagging
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t8
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '8'
+        test-name: test_8_tagging
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1YP5-JQMBSI93P4WkFO5oHkv2R5CJXyIJ"
+        command: ". ./myenv/bin/activate && pytest test_8_tagging.py"
         timeout: 10
-    - name: t9
-      id: t9
+    - name: test_9_precision_recall_roc
+      id: test_9_precision_recall_roc
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t9
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '9'
+        test-name: test_9_precision_recall_roc
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1EFOUkpHShDgF1ou76McyzbRCf1nBRe4K"
+        command: ". ./myenv/bin/activate && pytest test_9_precision_recall_roc.py"
         timeout: 10
-    - name: t10
-      id: t10
+    - name: test_10_routine_map_created
+      id: test_10_routine_map_created
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t10
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '10'
+        test-name: test_10_routine_map_created
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=https://drive.google.com/file/d/17oDF2NdzxZzlYrTOc__i0l4nkYBipGn7/view?usp=sharing"
+        command: ". ./myenv/bin/activate && pytest test_10_routine_map_created.py"
         timeout: 10
-    - name: t11
-      id: t11
+    - name: test_11_routine_map_content_both_sides_moving
+      id: test_11_routine_map_content_both_sides_moving
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t11
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '11'
+        test-name: test_11_routine_map_content_both_sides_moving
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1cSDDrU05nKyVYOb9MJH69V41rUXIQDtm"
+        command: ". ./myenv/bin/activate && pytest test_11_routine_map_content_both_sides_moving.py"
         timeout: 10
-    - name: t13
-      id: t13
+    - name: test_12_routine_map_content_moving_left_side
+      id: test_12_routine_map_content_moving_left_side
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t13
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '13'
+        test-name: test_12_routine_map_content_moving_left_side
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1HxX1sSPFEpIHjr55oTzOLiUGpYusmXJL"
+        command: ". ./myenv/bin/activate && pytest test_12_routine_map_content_moving_left_side.py"
         timeout: 10
-    - name: t14
-      id: t14
+    - name: test_13_routine_map_content_right_side_empty
+      id: test_13_routine_map_content_right_side_empty
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t14
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '14'
+        test-name: test_13_routine_map_content_right_side_empty
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1hLulLXZ8wfahf2DEddZ-hIRXWn8u4I6z"
+        command: ". ./myenv/bin/activate && pytest test_13_routine_map_content_right_side_empty.py"
         timeout: 10
-    - name: t15
-      id: t15
+    - name: test_14_anomaly_detection_video_exists
+      id: test_14_anomaly_detection_video_exists
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: t15
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
-        command: '15'
+        test-name: test_14_anomaly_detection_video_exists
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1TshY6wqoWdMxSP1tZX7McpVAf38raGAL"
+        command: ". ./myenv/bin/activate && pytest test_14_anomaly_detection_video_exists.py"
+        timeout: 10
+    - name: test_15_anomaly_detection_video_content
+      id: test_15_anomaly_detection_video_content
+      uses: classroom-resources/autograding-command-grader@v1
+      with:
+        test-name: test_15_anomaly_detection_video_content
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1vRKSgC65JSm-2REY4RSVIclJdN2n56NH"
+        command: ". ./myenv/bin/activate && pytest test_15_anomaly_detection_video_content.py"
         timeout: 10
     - name: Autograding Reporter
       uses: classroom-resources/autograding-grading-reporter@v1
@@ -139,14 +147,15 @@ jobs:
         TEST_3_OBJECT_DETECTION_CSV_CONTENT-PY_RESULTS: "${{steps.test_3_object_detection_csv_content-py.outputs.result}}"
         TEST_4_OBJECT_DETECTION_IMAGE_CREATION_RESULTS: "${{steps.test_4_object_detection_image_creation.outputs.result}}"
         TEST_5_OBJECT_DETECTION_IMAGE_CONTENT_RESULTS: "${{steps.test_5_object_detection_image_content.outputs.result}}"
-        T2_RESULTS: "${{steps.t2.outputs.result}}"
-        T7_RESULTS: "${{steps.t7.outputs.result}}"
-        T8_RESULTS: "${{steps.t8.outputs.result}}"
-        T9_RESULTS: "${{steps.t9.outputs.result}}"
-        T10_RESULTS: "${{steps.t10.outputs.result}}"
-        T11_RESULTS: "${{steps.t11.outputs.result}}"
-        T13_RESULTS: "${{steps.t13.outputs.result}}"
-        T14_RESULTS: "${{steps.t14.outputs.result}}"
-        T15_RESULTS: "${{steps.t15.outputs.result}}"
+        TEST_6_OBJECT_DETECTION_VIDEO_CREATION_RESULTS: "${{steps.test_6_object_detection_video_creation.outputs.result}}"
+        TEST_7_OBJECT_DETECTION_VIDEO_CONTENT_RESULTS: "${{steps.test_7_object_detection_video_content.outputs.result}}"
+        TEST_8_TAGGING_RESULTS: "${{steps.test_8_tagging.outputs.result}}"
+        TEST_9_PRECISION_RECALL_ROC_RESULTS: "${{steps.test_9_precision_recall_roc.outputs.result}}"
+        TEST_10_ROUTINE_MAP_CREATED_RESULTS: "${{steps.test_10_routine_map_created.outputs.result}}"
+        TEST_11_ROUTINE_MAP_CONTENT_BOTH_SIDES_MOVING_RESULTS: "${{steps.test_11_routine_map_content_both_sides_moving.outputs.result}}"
+        TEST_12_ROUTINE_MAP_CONTENT_MOVING_LEFT_SIDE_RESULTS: "${{steps.test_12_routine_map_content_moving_left_side.outputs.result}}"
+        TEST_13_ROUTINE_MAP_CONTENT_RIGHT_SIDE_EMPTY_RESULTS: "${{steps.test_13_routine_map_content_right_side_empty.outputs.result}}"
+        TEST_14_ANOMALY_DETECTION_VIDEO_EXISTS_RESULTS: "${{steps.test_14_anomaly_detection_video_exists.outputs.result}}"
+        TEST_15_ANOMALY_DETECTION_VIDEO_CONTENT_RESULTS: "${{steps.test_15_anomaly_detection_video_content.outputs.result}}"
       with:
-        runners: hello-world-test,test_2_object_detection_csv_creation,test_3_object_detection_csv_content-py,test_4_object_detection_image_creation,test_5_object_detection_image_content,t2,t7,t8,t9,t10,t11,t13,t14,t15
+        runners: hello-world-test,test_2_object_detection_csv_creation,test_3_object_detection_csv_content-py,test_4_object_detection_image_creation,test_5_object_detection_image_content,test_6_object_detection_video_creation,test_7_object_detection_video_content,test_8_tagging,test_9_precision_recall_roc,test_10_routine_map_created,test_11_routine_map_content_both_sides_moving,test_12_routine_map_content_moving_left_side,test_13_routine_map_content_right_side_empty,test_14_anomaly_detection_video_exists,test_15_anomaly_detection_video_content
