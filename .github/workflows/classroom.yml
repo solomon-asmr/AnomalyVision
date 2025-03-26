@@ -50,6 +50,15 @@ jobs:
         command: ". ./myenv/bin/activate && pytest test_3_object_detection_csv_content.py"
         timeout: 10
         max-score: 2
+    - name: test_5_object_detection_image_content
+      id: test_5_object_detection_image_content
+      uses: classroom-resources/autograding-command-grader@v1
+      with:
+        test-name: test_5_object_detection_image_content
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
+        command: ". ./myenv/bin/activate && pytest test_5_object_detection_image_content.py"
+        timeout: 10
+        max-score: 2
     - name: Autograding Reporter
       uses: classroom-resources/autograding-grading-reporter@v1
       env:
@@ -57,5 +66,6 @@ jobs:
         TEST_2_OBJECT_DETECTION_CSV_CREATION_RESULTS: "${{steps.test_2_object_detection_csv_creation.outputs.result}}"
         TEST_3_OBJECT_DETECTION_CSV_CONTENT-PY_RESULTS: "${{steps.test_3_object_detection_csv_content-py.outputs.result}}"
         TEST_4_OBJECT_DETECTION_IMAGE_CREATION_RESULTS: "${{steps.test_4_object_detection_image_creation.outputs.result}}"
+        TEST_5_OBJECT_DETECTION_IMAGE_CONTENT_RESULTS: "${{steps.test_5_object_detection_image_content.outputs.result}}"
       with:
-        runners: hello-world-test,test_2_object_detection_csv_creation,test_3_object_detection_csv_content-py,test_4_object_detection_image_creation
+        runners: hello-world-test,test_2_object_detection_csv_creation,test_3_object_detection_csv_content-py,test_4_object_detection_image_creation,test_5_object_detection_image_content
