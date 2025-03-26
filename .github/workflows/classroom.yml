@@ -100,7 +100,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_10_routine_map_created
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=https://drive.google.com/file/d/17oDF2NdzxZzlYrTOc__i0l4nkYBipGn7/view?usp=sharing"
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=17oDF2NdzxZzlYrTOc__i0l4nkYBipGn7"
         command: ". ./myenv/bin/activate && pytest test_10_routine_map_created.py"
         timeout: 10
         max-score: 2
