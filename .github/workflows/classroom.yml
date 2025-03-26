@@ -22,7 +22,7 @@ jobs:
           -r requirements.txt &&  gdown https://drive.google.com/uc?id=15gzmDp-cFtM1BuU1ZPhN3NMyTiMaKaoC '
         command: ". ./myenv/bin/activate && pytest test_1_hello_world.py"
         timeout: 10
-        max-score: 1
+        max-score: 2
     - name: test_2_object_detection_csv_creation
       id: test_2_object_detection_csv_creation
       uses: classroom-resources/autograding-command-grader@v1
@@ -31,7 +31,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1Q3CTxNmrJivwbXG1FRSMWVQ7DNrZqv_T"
         command: ". ./myenv/bin/activate && pytest test_2_object_detection_csv_creation.py"
         timeout: 10
-        max-score: 2
+        max-score: 1
     - name: test_3_object_detection_csv_content.py
       id: test_3_object_detection_csv_content-py
       uses: classroom-resources/autograding-command-grader@v1
@@ -49,7 +49,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1qeWywja4ug11_1Y9-t0cI8Xrzgo1w_wU"
         command: ". ./myenv/bin/activate && pytest test_3_object_detection_csv_content.py"
         timeout: 10
-        max-score: 2
+        max-score: 1
     - name: test_5_object_detection_image_content
       id: test_5_object_detection_image_content
       uses: classroom-resources/autograding-command-grader@v1
@@ -67,6 +67,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1vV2n-XXTKM6yJasSK4gPBoyUOsQukOHP"
         command: ". ./myenv/bin/activate && pytest test_6_object_detection_video_creation.py"
         timeout: 10
+        max-score: 1
     - name: test_7_object_detection_video_content
       id: test_7_object_detection_video_content
       uses: classroom-resources/autograding-command-grader@v1
@@ -75,6 +76,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=16EtmIMS9gi7ngsiPgOy5_TQkqnV9XKdu"
         command: ". ./myenv/bin/activate && pytest test_7_object_detection_video_content.py"
         timeout: 10
+        max-score: 2
     - name: test_8_tagging
       id: test_8_tagging
       uses: classroom-resources/autograding-command-grader@v1
@@ -83,6 +85,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1YP5-JQMBSI93P4WkFO5oHkv2R5CJXyIJ"
         command: ". ./myenv/bin/activate && pytest test_8_tagging.py"
         timeout: 10
+        max-score: 5
     - name: test_9_precision_recall_roc
       id: test_9_precision_recall_roc
       uses: classroom-resources/autograding-command-grader@v1
@@ -91,6 +94,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1EFOUkpHShDgF1ou76McyzbRCf1nBRe4K"
         command: ". ./myenv/bin/activate && pytest test_9_precision_recall_roc.py"
         timeout: 10
+        max-score: 5
     - name: test_10_routine_map_created
       id: test_10_routine_map_created
       uses: classroom-resources/autograding-command-grader@v1
@@ -99,6 +103,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=https://drive.google.com/file/d/17oDF2NdzxZzlYrTOc__i0l4nkYBipGn7/view?usp=sharing"
         command: ". ./myenv/bin/activate && pytest test_10_routine_map_created.py"
         timeout: 10
+        max-score: 2
     - name: test_11_routine_map_content_both_sides_moving
       id: test_11_routine_map_content_both_sides_moving
       uses: classroom-resources/autograding-command-grader@v1
@@ -107,6 +112,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1cSDDrU05nKyVYOb9MJH69V41rUXIQDtm"
         command: ". ./myenv/bin/activate && pytest test_11_routine_map_content_both_sides_moving.py"
         timeout: 10
+        max-score: 2
     - name: test_12_routine_map_content_moving_left_side
       id: test_12_routine_map_content_moving_left_side
       uses: classroom-resources/autograding-command-grader@v1
@@ -115,6 +121,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1HxX1sSPFEpIHjr55oTzOLiUGpYusmXJL"
         command: ". ./myenv/bin/activate && pytest test_12_routine_map_content_moving_left_side.py"
         timeout: 10
+        max-score: 3
     - name: test_13_routine_map_content_right_side_empty
       id: test_13_routine_map_content_right_side_empty
       uses: classroom-resources/autograding-command-grader@v1
@@ -123,6 +130,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1hLulLXZ8wfahf2DEddZ-hIRXWn8u4I6z"
         command: ". ./myenv/bin/activate && pytest test_13_routine_map_content_right_side_empty.py"
         timeout: 10
+        max-score: 3
     - name: test_14_anomaly_detection_video_exists
       id: test_14_anomaly_detection_video_exists
       uses: classroom-resources/autograding-command-grader@v1
@@ -131,6 +139,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1TshY6wqoWdMxSP1tZX7McpVAf38raGAL"
         command: ". ./myenv/bin/activate && pytest test_14_anomaly_detection_video_exists.py"
         timeout: 10
+        max-score: 5
     - name: test_15_anomaly_detection_video_content
       id: test_15_anomaly_detection_video_content
       uses: classroom-resources/autograding-command-grader@v1
@@ -139,6 +148,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1vRKSgC65JSm-2REY4RSVIclJdN2n56NH"
         command: ". ./myenv/bin/activate && pytest test_15_anomaly_detection_video_content.py"
         timeout: 10
+        max-score: 5
     - name: Autograding Reporter
       uses: classroom-resources/autograding-grading-reporter@v1
       env:
