@@ -23,12 +23,12 @@ jobs:
         command: ". ./myenv/bin/activate && pytest test_1_hello_world.py"
         timeout: 10
         max-score: 1
-    - name: test 2
-      id: test-2
+    - name: test_2_object_detection_csv_creation
+      id: test_2_object_detection_csv_creation
       uses: classroom-resources/autograding-command-grader@v1
       with:
-        test-name: test 2
-        setup-command: python -m venv myenv &&  gdown https://drive.google.com/uc?id=1Q3CTxNmrJivwbXG1FRSMWVQ7DNrZqv_T
+        test-name: test_2_object_detection_csv_creation
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1Q3CTxNmrJivwbXG1FRSMWVQ7DNrZqv_T"
         command: ". ./myenv/bin/activate && pytest test_2_object_detection_csv_creation.py"
         timeout: 10
         max-score: 2
@@ -36,6 +36,6 @@ jobs:
       uses: classroom-resources/autograding-grading-reporter@v1
       env:
         HELLO-WORLD-TEST_RESULTS: "${{steps.hello-world-test.outputs.result}}"
-        TEST-2_RESULTS: "${{steps.test-2.outputs.result}}"
+        TEST_2_OBJECT_DETECTION_CSV_CREATION_RESULTS: "${{steps.test_2_object_detection_csv_creation.outputs.result}}"
       with:
-        runners: hello-world-test,test-2
+        runners: hello-world-test,test_2_object_detection_csv_creation
