@@ -22,7 +22,7 @@ jobs:
           -r requirements.txt &&  gdown https://drive.google.com/uc?id=15gzmDp-cFtM1BuU1ZPhN3NMyTiMaKaoC '
         command: ". ./myenv/bin/activate && pytest test_1_hello_world.py"
         timeout: 10
-        max-score: 2
+        max-score: 1
     - name: test_2_object_detection_csv_creation
       id: test_2_object_detection_csv_creation
       uses: classroom-resources/autograding-command-grader@v1
