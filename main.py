@@ -294,6 +294,9 @@ def hello_world():
 # (4) go to the git repo and find the problem!!!
 
 # (5)change the code such that you will get 100 in your grade!
+
+def hello_world():
+    print('hello world!')
 #--------------------------------- Lab 2 -----------------------------------------
 
 
