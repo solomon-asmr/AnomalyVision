@@ -295,8 +295,6 @@ def hello_world():
 
 # (5)change the code such that you will get 100 in your grade!
 
-def hello_world():
-    print('hello world!')
 #--------------------------------- Lab 2 -----------------------------------------
 
 
