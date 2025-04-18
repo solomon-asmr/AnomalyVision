@@ -148,7 +148,7 @@ jobs:
         setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1vRKSgC65JSm-2REY4RSVIclJdN2n56NH"
         command: ". ./myenv/bin/activate && pytest test_15_anomaly_detection_video_content.py"
         timeout: 10
-        max-score: 4
+        max-score: 5
     - name: Autograding Reporter
       uses: classroom-resources/autograding-grading-reporter@v1
       env:
