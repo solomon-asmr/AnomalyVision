@@ -73,7 +73,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_7_object_detection_video_content
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=16EtmIMS9gi7ngsiPgOy5_TQkqnV9XKdu"
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1Yo654PS_qLxIEg_eABUKmCGceld"
         command: ". ./myenv/bin/activate && pytest test_7_object_detection_video_content.py"
         timeout: 10
         max-score: 2
@@ -82,7 +82,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_8_tagging
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1YP5-JQMBSI93P4WkFO5oHkv2R5CJXyIJ"
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1YqfEX01c_MwsfvLf2buXx-7SW5P"
         command: ". ./myenv/bin/activate && pytest test_8_tagging.py"
         timeout: 10
         max-score: 5
