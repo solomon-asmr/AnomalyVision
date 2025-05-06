@@ -91,7 +91,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_9_precision_recall_roc
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1EFOUkpHShDgF1ou76McyzbRCf1nBRe4K"
+        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1DCnYU2lVMbkeaqrvF1zrZo5uFHUEzxZG"
         command: ". ./myenv/bin/activate && pytest test_9_precision_recall_roc.py"
         timeout: 10
         max-score: 5
