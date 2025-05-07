@@ -82,8 +82,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_8_tagging
-        setup-command: ". ./myenv/bin/activate &&  gdown ./.myenv/bin/activate &&
-          gdown https://drive.google.com/uc?id=1YqfEX01c_MwsfvLf2buXx-7SW5Pe5JB7"
+        setup-command: ". ./myenv/bin/activate && gdown https://drive.google.com/uc?id=1YqfEX01c_MwsfvLf2buXx-7SW5Pe5JB7"
         command: ". ./myenv/bin/activate && pytest test_8_tagging.py"
         timeout: 10
         max-score: 5
