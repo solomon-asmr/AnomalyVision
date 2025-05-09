@@ -18,8 +18,9 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: hello world test
-        setup-command: 'python -m venv myenv && . ./myenv/bin/activate && pip install
-          -r requirements.txt &&  gdown https://drive.google.com/uc?id=15gzmDp-cFtM1BuU1ZPhN3NMyTiMaKaoC '
+        setup-command: python -m venv myenv && . ./myenv/bin/activate && pip install
+          -r requirements.txt &&  gdown https://drive.google.com/uc?id=15gzmDp-cFtM1BuU1ZPhN3NMyTiMaKaoC
+          && mv  tracked_objects.csv tracked_objects_old.csv
         command: ". ./myenv/bin/activate && pytest test_1_hello_world.py"
         timeout: 10
         max-score: 1
@@ -82,7 +83,8 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_8_tagging
-        setup-command: ". ./myenv/bin/activate && gdown https://drive.google.com/uc?id=1YqfEX01c_MwsfvLf2buXx-7SW5Pe5JB7"
+        setup-command: ". ./myenv/bin/activate && gdown https://drive.google.com/uc?id=1YqfEX01c_MwsfvLf2buXx-7SW5Pe5JB7
+          &&  && mv  tracked_objects_old.csv tracked_objects.csv"
         command: ". ./myenv/bin/activate && pytest test_8_tagging.py"
         timeout: 10
         max-score: 5
