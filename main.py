@@ -496,7 +496,7 @@ def anomaly_detection(tracked_objects=None,
     # create log_likelihood_map by the following formula 10*logarithm(prediction map)
     log_likelihood_map = 10 * np.log10(prediction_map + 1e-6)
 
-    # perform noise removal by morphological filters kernel_size_open = (3, 3) kernel_size_close = (10, 10)
+    # perform noise removal by morphological filters
     kernel_open = np.ones((3, 3), np.uint8)
     kernel_close = np.ones((10, 10), np.uint8)
     log_likelihood_map = cv2.morphologyEx(log_likelihood_map, cv2.MORPH_OPEN, kernel_open)
@@ -506,32 +506,26 @@ def anomaly_detection(tracked_objects=None,
     for track_object_index in tracked_objects.keys():
 
         # extract bounding box data
-        (x_upper_left, y_upper_left, x_lower_right, y_lower_right) = tracked_objects[track_object_index]['bbox']
+        x_ul, y_ul, x_lr, y_lr = tracked_objects[track_object_index]['bbox']
 
         # calculate score as the mean score inside the bounding box
-        bbox_area = log_likelihood_map[y_upper_left:y_lower_right, x_upper_left:x_lower_right]
-        score = np.mean(bbox_area) if bbox_area.size > 0 else 0.0
+        bbox_area = log_likelihood_map[y_ul:y_lr, x_ul:x_lr]
+        score = float(np.mean(bbox_area)) if bbox_area.size > 0 else 0.0
 
-        # add the score to the tracked objects
-        tracked_objects[track_object_index]['score'] = track_object_index / 10000  # !!!!!!!!!!!fix this !!!!!!!!!!!!
+        # assign the computed score
         tracked_objects[track_object_index]['score'] = score
 
-    # perform threshold on the log_likelihood_map (smaller than 2) equal to zero
+        # assign a real anomaly tag: 1 if score > 2 (anomaly), else 0 (normal)
+        tracked_objects[track_object_index]['tag'] = 1 if score > 2 else 0
+
+    # threshold the log_likelihood_map (values < 2 → 0)
     log_likelihood_map[log_likelihood_map < 2] = 0
 
-    # create output frame by setting each pixel larger than zero to 255 and as uint8
+    # create output frame and write to video
     output_frame = (log_likelihood_map > 0).astype(np.uint8) * 255
-
-    # write output video frame (convert to BGR for proper writer format)
-    output_bgr = cv2.cvtColor(output_frame, cv2.COLOR_GRAY2BGR)
-    out.write(output_bgr)
-
-    # show results  # keep in comment for github
-    # cv2.imshow('Frame', result.plot())
-    # cv2.imshow('anomaly frame', output_frame)
+    out.write(cv2.cvtColor(output_frame, cv2.COLOR_GRAY2BGR))
 
     return tracked_objects
-
 
 def run_main_anomaly_loop(video_name_routine=None):
     # 1) reload your csv, results, and bbox_path
@@ -675,39 +669,39 @@ def track_objects(
     return tracked_objects
 
 
-
 def init_system(video_path=None):
-    # Initialize YOLOv8 model - name it "model" put in the weights of yolov8n.pt
-    # set the results to be the model.track of the video_path with setting stream param to true
-    # results = iter([0,0])# !!!!!!!!!!!!!!!!fix this!!!!!!!!!!!!!!! line
-    results=model.track(source=video_path, stream=True)
-    # set path for the bounding box images as ./bbox_images
+    # Initialize YOLOv8 model
+    results = model.track(source=video_path, stream=True)
+
+    # prepare bbox images folder
     bbox_path = './bbox_images'
-    # if bbox_path doesn't exists (using os.path.exists) then create bbox_path using os.path makeing dir
     if not os.path.exists(bbox_path):
         os.makedirs(bbox_path)
 
-    ######################## tracker + detector + recognizer #############################
-    csv_filename = 'tracked_objects.csv'  # !!!!!!!!!!!!!!!!fix this!!!!!!!!!!!!!!! line csv file name is tracked_objects.csv
+    # CSV setup
+    csv_filename = 'tracked_objects.csv'
+    # remove any existing file so we start fresh
+    if os.path.exists(csv_filename):
+        os.remove(csv_filename)
 
-    # if csv file exists then delete it (use os.path.exists and os.remove)
-    # if os.path.exists(csv_filename):
-    #     os.remove(csv_filename)
-
-    # create a list of csv_header with the following  'bbox', 'track_id', 'object_name', 'time_date',
-    # 'bbox_image_path', 'confidence', 'score'
-    csv_header=['bbox', 'track_id', 'object_name', 'time_date', 'bbox_image_path', 'confidence', 'score']
-    # Create a csv using pandas dataframe to_csv function, set the column names to be the csv_header list index False
-    df=pd.DataFrame(columns=csv_header)
-
-    # 3. Write it out to CSV (no index column)
+    # now include 'tag' in the header
+    csv_header = [
+        'bbox',
+        'track_id',
+        'object_name',
+        'time_date',
+        'bbox_image_path',
+        'confidence',
+        'score',
+        'tag'                # ← newly added
+    ]
+    df = pd.DataFrame(columns=csv_header)
     df.to_csv(csv_filename, index=False, mode='w')
 
-    # set the frame_counter to zero
+    # frame counter starts at zero
     frame_counter = 0
 
     return csv_filename, results, bbox_path, frame_counter
-
 
 # ---------------------------------------------------------lab3---------------------------------------------------
 
