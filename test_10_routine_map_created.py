@@ -23,9 +23,5 @@ def test_save_heat_map_as_pkl(input_video_name, input_video_link, heatmap_gt_fil
         gdown.download(input_video_link, input_video_name)
     #run_main_routine_loop(video_file)
     pkl_file_path = os.path.join(os.getcwd(), 'routine_map.pkl')
-
-    # check if routine file exists
-    assert False
-
-    # check if routine file is larger than 1024
-    assert False
+    assert os.path.exists(pkl_file_path)
+    assert os.path.getsize(pkl_file_path) > 1024

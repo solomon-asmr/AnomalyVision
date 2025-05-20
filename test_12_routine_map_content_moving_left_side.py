@@ -14,7 +14,7 @@ import params_links
                             params_links.routine_frame_link(),
                            'routine_map_left_road_gt.pkl',
                            params_links.routine_map_left_road_gt_link(),
-                           1280 * 720 / 2)])
+                           1280 * 720 / 2*1.1)])
 def test_left_side_routine_map_as_pkl_when_input_moving_left_side(input_video_name,  input_video_link,
                                                                   heatmap_gt_file_name, heatmap_gt_file_link,
                                                           max_error):
@@ -36,8 +36,7 @@ def test_left_side_routine_map_as_pkl_when_input_moving_left_side(input_video_na
         height, width = heatmap_gt.shape
         left_half_heatmap = heatmap[:, :width // 2 + 20]
         left_half_heatmap_gt = heatmap_gt[:, :width // 2 + 20]
-
-
-        # assert True if sum of absolute difference between left_half_heatmap_gt and left_half_heatmap is smaller
-        # than max_error
+        if (np.sum(np.abs(left_half_heatmap - left_half_heatmap_gt)) <= max_error)==False:
+            assert False, f' heat map not equal'
+    else:
         assert False

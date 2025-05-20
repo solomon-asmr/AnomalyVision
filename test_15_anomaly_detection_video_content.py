@@ -53,10 +53,11 @@ def test_check_created_anomaly_detection_motion_video(input_video_name, input_vi
             ret_gt, first_frame_gt = cap_gt.read()
             if not ret_gt:
                 break
-            # create an absolute difference gray image between frame and frame_gt
+            diff_image = np.abs(
+                (first_frame[:,:,0]>100).astype(np.int64) - (first_frame_gt[:,:,0]>100).astype(np.int64)).astype(np.uint8)
+            # diff_image = first_frame_gt[:, width // 2 + 20:,0]>100
 
-            # assert True if sum on absolute difference is less than max_error if not print frame number
-            assert False
+            assert np.sum(diff_image) <= 80000 #1280 * 720
     else:
         assert False
 

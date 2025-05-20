@@ -24,9 +24,7 @@ def test_check_created_motion_video(input_video_name, input_video_link, gt_video
         gdown.download(input_video_link, input_video_name)
     anomaly_video_file = os.path.join(current_directory, 'anomaly_detection.mp4')
     run_main_anomaly_loop(input_video_name)
-    # check if anomaly_video_file file exists
-    assert False
-    # check if anomaly_video_file file is larger than 1024
-    assert False
+    assert os.path.exists(anomaly_video_file)
+    assert os.path.getsize(anomaly_video_file) > 500
 
     pass

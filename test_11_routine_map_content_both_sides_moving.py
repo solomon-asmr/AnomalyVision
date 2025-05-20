@@ -37,6 +37,7 @@ def test_run_main_anomaly_loop_saves_good_heat_map_as_pkl(input_video_name, inpu
         height, width = heatmap_gt.shape
         right_half_heatmap = heatmap[:, width // 2 + 20:]
         right_half_heatmap_gt = heatmap_gt[:, width // 2 + 20:]
-        assert False # absolute sum of difference between right_half_heatmap and right_half_heatmap_gt smaller then max_error
+        if (np.sum(np.abs(right_half_heatmap - right_half_heatmap_gt)) <= max_error) == False:
+            assert False, f'heatmap is not equal '
     else:
         assert False
