@@ -1,6 +1,5 @@
 import copy
 import pickle
-import tkinter as tk
 import os
 import cv2
 import pandas as pd
