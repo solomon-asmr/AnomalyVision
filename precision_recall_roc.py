@@ -3,9 +3,9 @@ import pickle
 import numpy as np
 import pandas as pd
 
-# from matplotlib import pyplot as plt
-# import matplotlib
-# matplotlib.use('TkAgg')
+from matplotlib import pyplot as plt
+import matplotlib
+matplotlib.use('TkAgg')
 from sklearn.metrics import precision_recall_curve, roc_curve, roc_auc_score, average_precision_score
 
 
