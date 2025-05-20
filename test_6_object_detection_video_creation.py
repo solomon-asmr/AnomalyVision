@@ -23,8 +23,6 @@ def test_check_created_object_detection_motion_video(input_video_name, input_vid
     if not os.path.exists(input_video_name):
         gdown.download(input_video_link, input_video_name)
     motion_video_file = os.path.join(current_directory, 'object_detection.mp4')
-    #run_main_anomaly_loop(input_video_name) # leave this commnt on submit
-    # check if motion file exists
-    assert False  # change this
-    # check if motion file is larger than 1024
-    assert False  # change this
+    run_main_routine_loop(input_video_name)
+    assert os.path.exists(motion_video_file)
+    assert os.path.getsize(motion_video_file) > 1024

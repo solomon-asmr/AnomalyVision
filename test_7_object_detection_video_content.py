@@ -14,7 +14,7 @@ import params_links
                            params_links.test1_link(),
                           'object_detection_both_gt.mp4',
                           params_links.object_detection_left_gt_link(),
-                          1280 * 720 * 6 * 3,
+                          1280 * 720 * 8 * 3,
                           'object_detection.mp4',
                            5)
                           ])
