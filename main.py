@@ -1,3 +1,5 @@
+import os
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 import pickle
 import pandas as pd
 from datetime import datetime
@@ -12,7 +14,6 @@ import cv2
 # matplotlib.use('TkAgg')
 from pathlib import Path
 from ultralytics import YOLO
-import os
 import gdown
 import params_links
 
