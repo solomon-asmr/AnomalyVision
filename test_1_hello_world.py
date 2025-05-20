@@ -1,19 +1,8 @@
 import pytest
-# (2) #import the main function
-from main import *
+from main import hello_world
 @pytest.mark.order(1)
-def test_hello_world(capsys):
+
+def test_f(capfd):
     hello_world()
-
-
-# (2) run main.hello_world() function
-#  check if printing on the terminal by using assert  capsys.readouterr().out.strip() is equal to  "hello world!" using ==
-    captured = capsys.readouterr().out.strip()
-    assert captured == "hello world!"
-
-# ------------------------- DO THIS ONLY AFTER STAGE (4)------------------------------------------------
-# (5)change the code such that you will get 100 in your grade!
-# ------------------------- DO THIS ONLY AFTER STAGE (4)------------------------------------------------
-
-
-pass
+    out, err = capfd.readouterr()
+    assert out == "Hello World!\n"
