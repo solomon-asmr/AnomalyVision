@@ -3,9 +3,9 @@ import pickle
 import numpy as np
 import pandas as pd
 
-from matplotlib import pyplot as plt
-import matplotlib
-matplotlib.use('TkAgg')
+# from matplotlib import pyplot as plt
+# import matplotlib
+# matplotlib.use('TkAgg')
 from sklearn.metrics import precision_recall_curve, roc_curve, roc_auc_score, average_precision_score
 
 
@@ -13,15 +13,17 @@ from sklearn.metrics import precision_recall_curve, roc_curve, roc_auc_score, av
 
 def generate_precision_recall_auc_graphs(y_true, y_predict, version, show_threshold=True):
     #---------------------------------------------------------lab3---------------------------------------------------
-    # get the precision, recall and thresholds using precision_recall_curve function[1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0]
-    recall, precision, thresholds_pr  = [[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                                         [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                                         [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]] # fix this line!!! use drop_intermediate=False
+    # get the precision, recall and thresholds using precision_recall_curve function
+    # sklearn.metrics.precision_recall_curve returns: precision, recall, thresholds
+    # The function expects to return: recall, precision, thresholds_pr
+    precision_calc, recall_calc, thresholds_pr = precision_recall_curve(y_true, y_predict)
+    recall = recall_calc
+    precision = precision_calc
     #---------------------------------------------------------lab3---------------------------------------------------
 
 
     # get the average precision  (AP) using average_precision_score
-    AP = 0
+    AP = average_precision_score(y_true, y_predict)
     # plt.figure('precision recall')
     # plt.title('precision recall')
     # plt.plot(recall1, precision1, label=version + f' AP ={np.round(AP, decimals=2)}')
@@ -48,13 +50,11 @@ def generate_precision_recall_auc_graphs(y_true, y_predict, version, show_thresh
 
     #---------------------------------------------------------lab3---------------------------------------------------
     # get the fpr, tpr and thresholds2 using roc_curve function
-    fpr, tpr, thresholds_roc = [[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                                [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                                [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]] # fix this line!!! use drop_intermediate=False
+    fpr, tpr, thresholds_roc = roc_curve(y_true, y_predict, drop_intermediate=False)
     #---------------------------------------------------------lab3---------------------------------------------------
 
     # get the auc using roc_auc_score
-    auc = 0
+    auc = roc_auc_score(y_true, y_predict)
 
     # plt.figure('ROC curve')
     # plt.title('ROC curve')
@@ -112,4 +112,3 @@ if __name__ == "__main__":
     plt.savefig('precision_recall.png')  # Change the extension to save in different formats, e.g., .pdf, .svg
     plt.figure('ROC curve')
     plt.savefig('roc_curve.png')  # Change the extension to save in different formats, e.g., .pdf, .svg
-
