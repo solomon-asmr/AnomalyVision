@@ -376,7 +376,7 @@ def track_objects(result=None, bboxes=None, labels=None, confidences=None, track
             'time_date': time_date,
             'bbox_image_path': bbox_image_path,
             'confidence': confidence,
-            'tag': 0.0  # Add tag column with default value
+            'tag': None  # Add tag column with default value
         }
 
     return tracked_objects
