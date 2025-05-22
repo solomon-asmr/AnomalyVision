@@ -21,7 +21,7 @@ class TaggingSystem:
 
         # Load the tracked objects CSV
         self.data = pd.read_csv(self.csv_file)
-        self.data['tag'] = np.where(self.data['score'] > 2.0, 1.0, 0.0)  # Reset tags
+        self.data['tag'] = ''  # Reset tags
 
         self.current_track_list = self.data['track_id'].unique()
         self.current_track_indx = 0
