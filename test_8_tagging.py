@@ -32,7 +32,7 @@ def test_check_created_csv_tag(input_video_name, input_video_link, gt_csv_file_n
     if not os.path.exists(gt_csv_file_name):
         gdown.download(gt_csv_file_name_link, gt_csv_file_name)
     anomaly_video_file = os.path.join(current_directory, 'anomaly_detection.mp4')
-    # run_main_anomaly_loop(input_video_name) # no need to run this if test_object_detection_csv_creation was run
+    run_main_anomaly_loop(input_video_name) # no need to run this if test_object_detection_csv_creation was run
 
     #------------------------------un comment this part if you want to run and test---------------------
     # TaggingSystem(csv_input_file_name, 'background.png', 'routine_map.pkl')
