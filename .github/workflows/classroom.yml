@@ -66,7 +66,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_6_object_detection_video_creation
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1vV2n-XXTKM6yJasSK4gPBoyUOsQukOHP"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_6_object_detection_video_creation.py"
         command: ". ./myenv/bin/activate && pytest test_6_object_detection_video_creation.py"
         timeout: 10
         max-score: 1
@@ -75,7 +75,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_7_object_detection_video_content
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1Yo654PS_qLxIEg_eABUKmCGceldXp49_"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_7_object_detection_video_content.py"
         command: ". ./myenv/bin/activate && pytest test_7_object_detection_video_content.py"
         timeout: 10
         max-score: 2
@@ -84,9 +84,9 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_8_tagging
-        setup-command: ". ./myenv/bin/activate && gdown https://drive.google.com/uc?id=1YqfEX01c_MwsfvLf2buXx-7SW5Pe5JB7
-          &&  mv  tracked_objects.csv tracked_objects_new.csv && mv  tracked_objects_old.csv
-          tracked_objects.csv"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_8_tagging.py
+          && curl -O https://lab2025.netlify.app/tracked_objects.csv && mv tracked_objects.csv
+          tracked_objects_new.csv && mv tracked_objects_old.csv tracked_objects.csv"
         command: ". ./myenv/bin/activate && pytest test_8_tagging.py"
         timeout: 10
         max-score: 5
@@ -95,8 +95,9 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_9_precision_recall_roc
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1DCnYU2lVMbkeaqrvF1zrZo5uFHUEzxZG
-          && mv  tracked_objects_new.csv tracked_objects.csv"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_9_precision_recall_roc.py
+          && curl -O https://lab2025.netlify.app/tracked_objects_new.csv && mv tracked_objects_new.csv
+          tracked_objects.csv"
         command: ". ./myenv/bin/activate && pytest test_9_precision_recall_roc.py"
         timeout: 10
         max-score: 5
@@ -105,7 +106,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_10_routine_map_created
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=17oDF2NdzxZzlYrTOc__i0l4nkYBipGn7"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_10_routine_map_created.py"
         command: ". ./myenv/bin/activate && pytest test_10_routine_map_created.py"
         timeout: 10
         max-score: 2
