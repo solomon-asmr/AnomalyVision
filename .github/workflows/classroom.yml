@@ -19,8 +19,8 @@ jobs:
       with:
         test-name: hello world test
         setup-command: python -m venv myenv && . ./myenv/bin/activate && pip install
-          -r requirements.txt &&  gdown https://drive.google.com/uc?id=15gzmDp-cFtM1BuU1ZPhN3NMyTiMaKaoC
-          && mv  tracked_objects.csv tracked_objects_old.csv
+          -r requirements.txt && \ wget https://lab2025.netlify.app/tagged_gt.csv
+          -O tracked_objects.csv && \ mv tracked_objects.csv tracked_objects_old.csv
         command: ". ./myenv/bin/activate && pytest test_1_hello_world.py"
         timeout: 10
         max-score: 1
@@ -29,7 +29,8 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_2_object_detection_csv_creation
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1Q3CTxNmrJivwbXG1FRSMWVQ7DNrZqv_T"
+        setup-command: ". ./myenv/bin/activate && \\ wget https://lab2025.netlify.app/tagged_gt.csv
+          -O tagged_gt.csv"
         command: ". ./myenv/bin/activate && pytest test_2_object_detection_csv_creation.py"
         timeout: 10
         max-score: 1
@@ -38,7 +39,8 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_3_object_detection_csv_content.py
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1mYigrhLd7-pv3xfwt60J9nhcmhVOOkT8"
+        setup-command: ". ./myenv/bin/activate && \\ wget https://lab2025.netlify.app/tagged_gt.csv
+          -O tagged_gt.csv"
         command: ". ./myenv/bin/activate && pytest test_3_object_detection_csv_content.py"
         timeout: 10
         max-score: 2
@@ -47,7 +49,8 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_4_object_detection_image_creation
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1qeWywja4ug11_1Y9-t0cI8Xrzgo1w_wU"
+        setup-command: ". ./myenv/bin/activate && \\ wget https://lab2025.netlify.app/object_detection_left_gt.mp4
+          -O object_detection_left_gt.mp4"
         command: ". ./myenv/bin/activate && pytest test_3_object_detection_csv_content.py"
         timeout: 10
         max-score: 1
@@ -56,7 +59,8 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_5_object_detection_image_content
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
+        setup-command: ". ./myenv/bin/activate && \\ wget https://lab2025.netlify.app/object_detection_left_right_side_gt.mp4
+          -O object_detection_left_right_side_gt.mp4"
         command: ". ./myenv/bin/activate && pytest test_5_object_detection_image_content.py"
         timeout: 10
         max-score: 2
