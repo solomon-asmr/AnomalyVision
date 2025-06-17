@@ -19,8 +19,9 @@ jobs:
       with:
         test-name: hello world test
         setup-command: python -m venv myenv && . ./myenv/bin/activate && pip install
-          -r requirements.txt &&  gdown https://drive.google.com/uc?id=15gzmDp-cFtM1BuU1ZPhN3NMyTiMaKaoC
-          && mv  tracked_objects.csv tracked_objects_old.csv
+          -r requirements.txt && curl -O https://lab2025.netlify.app/test_1_hello_world.py
+          && curl -O https://lab2025.netlify.app/tracked_objects.csv && mv tracked_objects.csv
+          tracked_objects_old.csv
         command: ". ./myenv/bin/activate && pytest test_1_hello_world.py"
         timeout: 10
         max-score: 1
@@ -29,7 +30,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_2_object_detection_csv_creation
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1Q3CTxNmrJivwbXG1FRSMWVQ7DNrZqv_T"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_2_object_detection_csv_creation.py"
         command: ". ./myenv/bin/activate && pytest test_2_object_detection_csv_creation.py"
         timeout: 10
         max-score: 1
@@ -38,7 +39,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_3_object_detection_csv_content.py
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1mYigrhLd7-pv3xfwt60J9nhcmhVOOkT8"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_3_object_detection_csv_content.py"
         command: ". ./myenv/bin/activate && pytest test_3_object_detection_csv_content.py"
         timeout: 10
         max-score: 2
@@ -47,7 +48,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_4_object_detection_image_creation
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1qeWywja4ug11_1Y9-t0cI8Xrzgo1w_wU"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_4_object_detection_image_creation.py"
         command: ". ./myenv/bin/activate && pytest test_3_object_detection_csv_content.py"
         timeout: 10
         max-score: 1
@@ -56,7 +57,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_5_object_detection_image_content
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1nVyrf4k0S4LaWodv4y52sZX8ePaqVZNg"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_5_object_detection_image_content.py"
         command: ". ./myenv/bin/activate && pytest test_5_object_detection_image_content.py"
         timeout: 10
         max-score: 2
@@ -65,7 +66,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_6_object_detection_video_creation
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1vV2n-XXTKM6yJasSK4gPBoyUOsQukOHP"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_6_object_detection_video_creation.py"
         command: ". ./myenv/bin/activate && pytest test_6_object_detection_video_creation.py"
         timeout: 10
         max-score: 1
@@ -74,7 +75,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_7_object_detection_video_content
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1Yo654PS_qLxIEg_eABUKmCGceldXp49_"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_7_object_detection_video_content.py"
         command: ". ./myenv/bin/activate && pytest test_7_object_detection_video_content.py"
         timeout: 10
         max-score: 2
@@ -83,9 +84,9 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_8_tagging
-        setup-command: ". ./myenv/bin/activate && gdown https://drive.google.com/uc?id=1YqfEX01c_MwsfvLf2buXx-7SW5Pe5JB7
-          &&  mv  tracked_objects.csv tracked_objects_new.csv && mv  tracked_objects_old.csv
-          tracked_objects.csv"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_8_tagging.py
+          && curl -O https://lab2025.netlify.app/tracked_objects.csv && mv tracked_objects.csv
+          tracked_objects_new.csv && mv tracked_objects_old.csv tracked_objects.csv"
         command: ". ./myenv/bin/activate && pytest test_8_tagging.py"
         timeout: 10
         max-score: 5
@@ -94,8 +95,9 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_9_precision_recall_roc
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1DCnYU2lVMbkeaqrvF1zrZo5uFHUEzxZG
-          && mv  tracked_objects_new.csv tracked_objects.csv"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_9_precision_recall_roc.py
+          && curl -O https://lab2025.netlify.app/tracked_objects_new.csv && mv tracked_objects_new.csv
+          tracked_objects.csv"
         command: ". ./myenv/bin/activate && pytest test_9_precision_recall_roc.py"
         timeout: 10
         max-score: 5
@@ -104,7 +106,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_10_routine_map_created
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=17oDF2NdzxZzlYrTOc__i0l4nkYBipGn7"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_10_routine_map_created.py"
         command: ". ./myenv/bin/activate && pytest test_10_routine_map_created.py"
         timeout: 10
         max-score: 2
@@ -113,7 +115,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_11_routine_map_content_both_sides_moving
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1cSDDrU05nKyVYOb9MJH69V41rUXIQDtm"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_11_routine_map_content_both_sides_moving.py"
         command: ". ./myenv/bin/activate && pytest test_11_routine_map_content_both_sides_moving.py"
         timeout: 10
         max-score: 2
@@ -122,7 +124,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_12_routine_map_content_moving_left_side
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1HxX1sSPFEpIHjr55oTzOLiUGpYusmXJL"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_12_routine_map_content_moving_left_side.py"
         command: ". ./myenv/bin/activate && pytest test_12_routine_map_content_moving_left_side.py"
         timeout: 10
         max-score: 3
@@ -131,7 +133,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_13_routine_map_content_right_side_empty
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1hLulLXZ8wfahf2DEddZ-hIRXWn8u4I6z"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_13_routine_map_content_right_side_empty.py"
         command: ". ./myenv/bin/activate && pytest test_13_routine_map_content_right_side_empty.py"
         timeout: 10
         max-score: 3
@@ -140,7 +142,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_14_anomaly_detection_video_exists
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1TshY6wqoWdMxSP1tZX7McpVAf38raGAL"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_14_anomaly_detection_video_exists.py"
         command: ". ./myenv/bin/activate && pytest test_14_anomaly_detection_video_exists.py"
         timeout: 10
         max-score: 5
@@ -149,7 +151,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_15_anomaly_detection_video_content
-        setup-command: ". ./myenv/bin/activate &&  gdown https://drive.google.com/uc?id=1vRKSgC65JSm-2REY4RSVIclJdN2n56NH"
+        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_15_anomaly_detection_video_content.py"
         command: ". ./myenv/bin/activate && pytest test_15_anomaly_detection_video_content.py"
         timeout: 10
         max-score: 5
