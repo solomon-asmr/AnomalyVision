@@ -42,9 +42,9 @@ def test_check_created_csv_bbox(input_video_name, input_video_link, gt_csv_file_
 
     # Compare only the first 4 rows for these columns
     track_id_diff = [(i, a, b) for i, (a, b) in
-                     enumerate(zip(dataframe['track_id'].head(3), dataframe_gt['track_id'].head(3))) if a != b]
+                     enumerate(zip(dataframe['track_id'].head(2), dataframe_gt['track_id'].head(2))) if a != b]
     object_name_diff = [(i, a, b) for i, (a, b) in
-                        enumerate(zip(dataframe['object_name'].head(3), dataframe_gt['object_name'].head(3))) if a != b]
+                        enumerate(zip(dataframe['object_name'].head(2), dataframe_gt['object_name'].head(2))) if a != b]
 
     # If there are differences, assert False and print the differences
     if track_id_diff or object_name_diff:

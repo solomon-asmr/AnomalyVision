@@ -1,4 +1,5 @@
 import os
+import glob
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 import pickle
 import pandas as pd
@@ -17,7 +18,64 @@ from ultralytics import YOLO
 import gdown
 import params_links
 
+import math
+from collections import defaultdict
 
+# pixel-per-frame → pixel-per-second anomaly thresholds
+SPEED_THRESHOLDS = {
+    'grass_anomaly.mp4': 80,
+    'concrete_anomaly.mp4': 60,
+    'hall_anomaly.mp4': 100,
+    # add more as needed…
+}
+
+
+# In main.py
+# ADD THIS NEW FUNCTION
+
+def build_combined_routine_map(training_videos_list, out_pkl_name='routine_map.pkl'):
+    """
+    Processes a list of routine videos to build and save a single, combined routine map.
+    """
+    print(f"Building a combined routine map from {len(training_videos_list)} videos.")
+    combined_routine_map = None
+
+    # Get the video dimensions from the first video to initialize the map
+    if training_videos_list:
+        cap = cv2.VideoCapture(training_videos_list[0])
+        if cap.isOpened():
+            h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            combined_routine_map = np.zeros((h, w), dtype=np.float32)
+        cap.release()
+
+    if combined_routine_map is None:
+        print("Error: Could not read the first training video to get dimensions.")
+        return
+
+    # Loop through each training video
+    for video_path in training_videos_list:
+        print(f"Processing routine video: {video_path}")
+
+        # Initialize the system for this video
+        _, results, _, frame_counter, _ = init_system(video_path)
+        h, w = combined_routine_map.shape
+
+        for result in results:
+            next(results, None)  # Advance generator
+
+            bboxes, labels, confidences = detect_objects(result)
+            tracked_objects = track_objects(result, bboxes, labels, confidences, {})
+
+            # Update the *single, combined* routine map
+            combined_routine_map, _ = build_detections_and_routine_map(
+                tracked_objects, combined_routine_map, w, h
+            )
+
+    # Save the final combined map
+    print(f"Saving the combined routine map to {out_pkl_name}")
+    with open(out_pkl_name, 'wb') as f:
+        pickle.dump(combined_routine_map, f)
 # --------------------------------- Lab 4 ---------------------------------------------------------------------------
 def build_detections_and_routine_map(tracked_objects=None, routine_map=None, width=None, height=None):
     # Initialize detection_frame as a black frame with the video dimensions
@@ -58,104 +116,109 @@ def build_detections_and_routine_map(tracked_objects=None, routine_map=None, wid
 
 # ---------------------------------------------------------lab3---------------------------------------------------
 
-def run_main_routine_loop(video_path=None, display=False):
-    # initialize the csv_filename, results, bbox_path, frame_counter variables
+# ---------------------------------------------------------lab3---------------------------------------------------
+def run_main_routine_loop(video_path=None, display=False, out_video_name=None, out_heatmap_name=None, **kwargs):
+    """
+    1) Initialize the pipeline (CSV logging, frame generator, track output paths, etc.)
+    2) For each frame:
+         - detect & track objects
+         - build an accumulating "routine map"
+         - write out a detection-only video (object_detection.mp4)
+    3) Dump the final routine_map to disk (routine_map.pkl)
+    """
+    # 1) init
     csv_filename, results, bbox_path, frame_counter, csv_header = init_system(video_path)
 
+    # Placeholders
+    routine_map = None
+    video_writer = None
+
+    # decide filenames (allow override via args)
+    vid_name = out_video_name or 'object_detection.mp4'
+    pkl_name = out_heatmap_name or 'routine_map.pkl'
+
     for result in results:
-        # Initialize dictionary to store tracked objects
-        tracked_objects = {}
-
+        # keep track of frame count
         frame_counter += 1
-        next(results)
 
-        # if first frame then
+        # Advance the generator once (to skip second yield, if your init_system loop yields twice per frame)
+        next(results, None)
+
+        # On first frame only:
         if frame_counter == 1:
-            # get the width and height from the shape of result.orig_img
-            height, width, channels = result.orig_img.shape
-
-            # save the first frame from result.orig_img as 'background.png' using cv2.imwwrite
+            # save a snapshot background
             cv2.imwrite('background.png', result.orig_img)
 
-            # Initialize routine routine_map as a frame of ones as size of the result.orig_img
-            routine_map = np.zeros((height, width), dtype=np.float32)
-            # ---------------------------------------------------------lab3---------------------------------------------------
+            h, w, _ = result.orig_img.shape
+            # initialize the floating‑point "routine map"
+            routine_map = np.zeros((h, w), dtype=np.float32)
 
-            # --------------------------------- Lab 4 ---------------------------------------------------------------------------
-
-            # Initialize output video writer for object_detection.mp4 width and height to be same as the video input
-            fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # Codec
+            # set up video writer for detection‑only output
+            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
             fps = 30
-            video_writer = cv2.VideoWriter('object_detection.mp4', fourcc, fps, (width, height))
-            # --------------------------------- Lab 4 ---------------------------------------------------------------------------
+            video_writer = cv2.VideoWriter(vid_name, fourcc, fps, (w, h))
 
-        # ---------------------------------------------------------lab3---------------------------------------------------
-
-        # Detect objects
+        # 2) run detection
         bboxes, labels, confidences = detect_objects(result)
 
-        # Track objects
-        tracked_objects = track_objects(result, bboxes, labels, confidences, tracked_objects, bbox_path)
+        # 3) run your tracker
+        tracked_objects = track_objects(
+            result,
+            bboxes,
+            labels,
+            confidences,
+            tracked_objects={},
+            bbox_path=bbox_path
+        )
 
-        # ---------------------------------------------------------lab3---------------------------------------------------
+        # 4) update routine map & get a pure‑detection visualization frame
+        routine_map, detection_frame = build_detections_and_routine_map(
+            tracked_objects, routine_map, w, h
+        )
 
-        # --------------------------------- Lab 4 ---------------------------------------------------------------------------
-
-        # build routine map
-        routine_map, detection_frame = build_detections_and_routine_map(tracked_objects, routine_map, width, height)
-
+        # 5) optionally preview
         if display:
-            # show results (original frame, detection frame, normalized routine_map as colormap_jet  # keep in comment for github
             cv2.imshow('Original Frame', result.plot())
             cv2.imshow('Detection Frame', detection_frame)
-            normalized_map = cv2.normalize(routine_map, None, 0, 255, cv2.NORM_MINMAX)
-            colored_map = cv2.applyColorMap(normalized_map.astype(np.uint8), cv2.COLORMAP_JET)
-            cv2.imshow('Routine Map', colored_map)
+            norm = cv2.normalize(routine_map, None, 0, 255, cv2.NORM_MINMAX)
+            cmap = cv2.applyColorMap(norm.astype(np.uint8), cv2.COLORMAP_JET)
+            cv2.imshow('Routine Map', cmap)
 
-        # save detection frame to the output video
-
-        # Ensure detection_frame is uint8 and 3 channels if needed for the writer
-        if detection_frame is not None:
-            # Convert to uint8 if it's not already
-            if detection_frame.dtype != np.uint8:
-                # Scale if necessary (e.g., if it's float 0-1)
-                if detection_frame.max() <= 1.0 and detection_frame.min() >= 0.0:
-                    detection_frame_uint8 = (detection_frame * 255).astype(np.uint8)
+        # 6) write the detection_frame to disk
+        if detection_frame is not None and video_writer is not None:
+            # ensure uint8 & 3‑channel
+            df = detection_frame
+            if df.dtype != np.uint8:
+                if df.max() <= 1.0 and df.min() >= 0.0:
+                    df = (df * 255).astype(np.uint8)
                 else:
-                    # Assume it just needs type conversion
-                    detection_frame_uint8 = detection_frame.astype(np.uint8)
-            else:
-                detection_frame_uint8 = detection_frame
+                    df = df.astype(np.uint8)
+            if df.ndim == 2:
+                df = cv2.cvtColor(df, cv2.COLOR_GRAY2BGR)
+            elif df.shape[2] == 1:
+                df = cv2.cvtColor(df, cv2.COLOR_GRAY2BGR)
 
-            # Ensure 3 channels if writer expects color
-            if len(detection_frame_uint8.shape) == 2:  # Grayscale
-                detection_frame_uint8 = cv2.cvtColor(detection_frame_uint8, cv2.COLOR_GRAY2BGR)
-            elif detection_frame_uint8.shape[2] == 1:  # Single channel
-                detection_frame_uint8 = cv2.cvtColor(detection_frame_uint8, cv2.COLOR_GRAY2BGR)
+            video_writer.write(df)
 
-            if video_writer is not None:
-                video_writer.write(detection_frame_uint8)
-
-        # is pressed escape than break
-        if cv2.waitKey(1) & 0xFF == ord('q'):
+        # break early if requested
+        if display and (cv2.waitKey(1) & 0xFF) == ord('q'):
             break
 
-
-    # Save routine_map.pkl
-    with open('routine_map.pkl', 'wb') as f:
+    # 7) dump the final routine_map
+    with open(pkl_name, 'wb') as f:
         pickle.dump(routine_map, f)
 
-    # release the output video
-    if 'video_writer' in locals() and video_writer is not None:
+    # 8) cleanup
+    if video_writer:
         video_writer.release()
-
-    # Close all windows (optional, often used with imshow)
     if display:
         cv2.destroyAllWindows()
+
+
     # --------------------------------- Lab 4 ---------------------------------------------------------------------------
 
 
-#------------------------------------------------------- Lab 5 -----------------------------------------------------
+# ------------------------------------------------------- Lab 5 -----------------------------------------------------
 
 def anomaly_detection(tracked_objects=None, routine_map=None, result=None, height=None, width=None, out=None):
     # Create probability map (normalized routine map by dividing each pixel by its maximum global value)
@@ -223,84 +286,122 @@ def anomaly_detection(tracked_objects=None, routine_map=None, result=None, heigh
     # cv2.imshow('anomaly frame', output_frame)
 
     return tracked_objects
+def detect_speed_anomaly(tracked_objects, prev_positions, fps=30):
+    """
+    For each track in the current frame:
+      - compute centroid displacement from prev_positions
+      - compute speed = displacement * fps
+      - write speed→score, and speed>threshold→tag
+    Returns the updated tracked_objects.
+    """
+    for track_id, data in tracked_objects.items():
+        x1,y1,x2,y2 = data['bbox']
+        cx, cy = (x1+x2)/2, (y1+y2)/2
+
+        prev = prev_positions.get(track_id)
+        if prev is not None:
+            dx, dy = cx - prev[0], cy - prev[1]
+            speed = math.hypot(dx, dy) * fps
+        else:
+            speed = 0.0
+
+        data['score'] = speed
+        data['tag'] = 1.0 if speed > SPEED_THRESHOLDS.get(os.path.basename(data.get('video_name','')), float('inf')) else 0.0
+
+        prev_positions[track_id] = (cx, cy)
+
+    return tracked_objects
 
 
-def run_main_anomaly_loop(video_name_routine=None):
-    csv_filename, results, bbox_path, frame_counter, csv_header = init_system(video_name_routine)
+def run_main_anomaly_loop(video_path=None, routine_map=None, mode='likelihood', out_video_name=None):
+    """
+    Runs anomaly detection on `video_path`.
+    This function is backwards-compatible. If `routine_map` is not provided,
+    it will attempt to load 'routine_map.pkl' from the disk for legacy tests.
+    """
+    # ==================== COMPATIBILITY SHIM ====================
+    # This block handles calls from older test files that don't pass a routine_map.
+    if mode == 'likelihood' and routine_map is None:
+        print("Warning: routine_map not provided. Attempting to load 'routine_map.pkl' for legacy compatibility...")
+        default_map_path = 'routine_map.pkl'
+        if os.path.exists(default_map_path):
+            with open(default_map_path, 'rb') as f:
+                routine_map = pickle.load(f)
+            print("Successfully loaded 'routine_map.pkl' from disk.")
+        else:
+            # If the fallback fails, we must exit.
+            print(f"Error: A routine_map was not provided AND '{default_map_path}' was not found.")
+            return
+    # =============================================================
 
-    # !!!!!!!!!!!!!!!!fix this!!!!!!!!!!!!!!! line!!!! Read routine_map from routine_map.pkl
-    with open('routine_map.pkl', 'rb') as f:
-        routine_map = pickle.load(f)
+    # --- Initialization ---
+    csv_filename, results, bbox_path, frame_counter, csv_header = init_system(video_path)
 
+    # For speed mode, track previous centroids per object
+    prev_positions = defaultdict(tuple) if mode == 'speed' else None
+    current_video = os.path.basename(video_path)
+
+    video_writer_ptr = None
+    fps = 30
+
+    # Get video dimensions
+    height, width = None, None
+    cap = cv2.VideoCapture(video_path)
+    if cap.isOpened():
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    cap.release()
+
+    if height is None or width is None:
+        print(f"Error: Could not read video properties for {video_path}")
+        return
+
+    # --- Main Processing Loop ---
     for result in results:
-        # Initialize dictionary to store tracked objects
         tracked_objects = defaultdict(dict)
-
-        # try to Read next frame from the video if fail than break
         try:
             next(results)
             frame_counter += 1
+        except StopIteration:
+            break
         except Exception as e:
-            print(e)
+            print(f"Error during result iteration: {e}")
             break
 
-        video_writer_ptr = None  # Initialize to None
-
         if frame_counter == 1:
-            # get the height, and width, from the original frame
-            height, width, _ = result.orig_img.shape
-
-            # Initialize video_writer_ptr for anomaly_detection.mp4  width and height to be same as the video input
-            fps = 30  # frame per second
             fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-            output_anomaly_video_filename = 'anomaly_detection.mp4'  # Or your preferred name
-            video_writer_ptr = cv2.VideoWriter(output_anomaly_video_filename, fourcc, fps, (width, height))
+            output_filename = out_video_name or (
+                'anomaly_detection.mp4' if mode == 'likelihood' else f'anomaly_{current_video}')
+            video_writer_ptr = cv2.VideoWriter(output_filename, fourcc, fps, (width, height))
 
-
-        # Detect objects
         bboxes, labels, confidences = detect_objects(result=result)
+        tracked_objects = track_objects(
+            result=result, bboxes=bboxes, labels=labels, confidences=confidences,
+            tracked_objects=tracked_objects, bbox_path=bbox_path, save_bbox_images=True
+        )
 
-        # Track objects
-        tracked_objects = track_objects(result=result,
-                                        bboxes=bboxes,
-                                        labels=labels,
-                                        confidences=confidences,
-                                        tracked_objects=tracked_objects,
-                                        bbox_path=bbox_path,
-                                        save_bbox_images=True)
+        for obj in tracked_objects.values():
+            obj['video_name'] = current_video
 
-        # detect anomaly
-        tracked_objects = anomaly_detection(tracked_objects=tracked_objects,
-                                            routine_map=routine_map,
-                                            result=result,
-                                            height=height,
-                                            width=width,
-                                            out=video_writer_ptr)
+        # --- Anomaly Detection Step ---
+        if mode == 'likelihood':
+            tracked_objects = anomaly_detection(
+                tracked_objects=tracked_objects, routine_map=routine_map, result=result,
+                height=height, width=width, out=video_writer_ptr
+            )
+        else:  # speed mode
+            tracked_objects = detect_speed_anomaly(tracked_objects, prev_positions, fps)
 
-        # --------------------------------- Lab 3 ---------------------------------------------------------------------------
+        if tracked_objects:
+            df_frame = pd.DataFrame(list(tracked_objects.values()))
+            for col in csv_header:
+                if col not in df_frame.columns:
+                    df_frame[col] = None
+            df_frame = df_frame[csv_header]
+            df_frame.to_csv(csv_filename, mode='a', header=False, index=False)
 
-        # append the new tracked_objects data frame to the CSV file using values of tracked_objects.
-        # Ensure columns match the header order.
-        tracked_objects_df = pd.DataFrame(list(tracked_objects.values()))  # Convert values view to list for DataFrame
-        # Ensure all header columns exist, adding missing ones with None
-        for col in csv_header:
-            if col not in tracked_objects_df.columns:
-                tracked_objects_df[col] = None
-        # Reorder columns to match the header and append
-        tracked_objects_df = tracked_objects_df[csv_header]
-        tracked_objects_df.to_csv(csv_filename, mode='a', header=False, index=False)
-        # --------------------------------- Lab 3 ---------------------------------------------------------------------------
-
-        # if pressed escape than break
-
-    # Release video capture and writer
     if video_writer_ptr is not None:
         video_writer_ptr.release()
-    # Close all windows
-
-    pass
-
-
 # --------------------------------- Lab 5 ---------------------------------------------------------------------------
 
 
@@ -365,7 +466,7 @@ def track_objects(result=None, bboxes=None, labels=None, confidences=None, track
             bbox_image_path = os.path.join(bbox_path, filename)
             cv2.imwrite(bbox_image_path, resized_img)
         else:
-            #bbox_image_path equals empty string
+            # bbox_image_path equals empty string
             bbox_image_path = ""
 
         # Add tracked track_id, object_name, time_date, bbox_image_path confidence to a tracked_objects dictionary with the track_id as its key
@@ -422,7 +523,7 @@ def init_system(video_path=None):
 # ---------------------------------------------------------lab3---------------------------------------------------
 
 
-#--------------------------------- Lab 2 -----------------------------------------
+# --------------------------------- Lab 2 -----------------------------------------
 # define a function named hello_world
 def hello_world():
     # (3)
@@ -433,49 +534,125 @@ def hello_world():
 # (4) go to the git repo and find the problem!!!
 
 # (5)change the code such that you will get 100 in your grade!
-#--------------------------------- Lab 2 -----------------------------------------
-
-
+# --------------------------------- Lab 2 -----------------------------------------
 if __name__ == "__main__":
-    tst = 1
-    #---------------------------------  Lab 3 ------------------------------------------
 
+    # =====================================================================
+    # == WORKFLOW 1: PROCESS THE LOCAL AVENUE DATASET
+    # =====================================================================
+    print("--- Starting Workflow 1: Processing Local Avenue Dataset ---")
+    # ... (The Avenue workflow code from the previous step)
+    avenue_training_videos = sorted(glob.glob('datasets/Avenue/training_videos/*.avi'))
+    ROUTINE_MAP_FILE_AVENUE = 'avenue_routine_map.pkl'
+    if not avenue_training_videos:
+        print("Warning: No training videos found for Avenue. Skipping.")
+    else:
+        # Build Map
+        if not os.path.exists(ROUTINE_MAP_FILE_AVENUE):
+            build_combined_routine_map(avenue_training_videos, ROUTINE_MAP_FILE_AVENUE)
+        else:
+            print(f"Found existing Avenue routine map: {ROUTINE_MAP_FILE_AVENUE}.")
+        # Run Anomaly Detection
+        if os.path.exists(ROUTINE_MAP_FILE_AVENUE):
+            with open(ROUTINE_MAP_FILE_AVENUE, 'rb') as f:
+                avenue_routine_map = pickle.load(f)
+            testing_videos = sorted(glob.glob('datasets/Avenue/testing_videos/*.avi'))
+            results_dir = 'results_avenue'
+            if not os.path.exists(results_dir): os.makedirs(results_dir)
+            for video_path in testing_videos:
+                base_name = os.path.basename(video_path)
+                output_name = os.path.join(results_dir, f"anomaly_detection_{base_name}")
+                run_main_anomaly_loop(video_path, avenue_routine_map, 'likelihood', output_name)
+            print(f"--- Avenue processing complete. Check '{results_dir}' folder. ---")
+
+    # =====================================================================
+    # == WORKFLOW 2: PROCESS THE LOCAL UCSD Ped2 DATASET
+    # =====================================================================
+    print("\n\n--- Starting Workflow 2: Processing Local UCSD Ped2 Dataset ---")
+    ucsd_training_videos = sorted(glob.glob('datasets/UCSD_ped2/training_videos/*.mp4'))
+    ROUTINE_MAP_FILE_UCSD = 'ucsd_ped2_routine_map.pkl'
+
+    if not ucsd_training_videos:
+        print("Warning: No training videos found for UCSD Ped2. Skipping.")
+    else:
+        # Build Map
+        if not os.path.exists(ROUTINE_MAP_FILE_UCSD):
+            build_combined_routine_map(ucsd_training_videos, ROUTINE_MAP_FILE_UCSD)
+        else:
+            print(f"Found existing UCSD Ped2 routine map: {ROUTINE_MAP_FILE_UCSD}.")
+        # Run Anomaly Detection
+        if os.path.exists(ROUTINE_MAP_FILE_UCSD):
+            with open(ROUTINE_MAP_FILE_UCSD, 'rb') as f:
+                ucsd_routine_map = pickle.load(f)
+            testing_videos = sorted(glob.glob('datasets/UCSD_ped2/testing_videos/*.mp4'))
+            results_dir = 'results_ucsd_ped2'
+            if not os.path.exists(results_dir): os.makedirs(results_dir)
+            for video_path in testing_videos:
+                base_name = os.path.basename(video_path)
+                output_name = os.path.join(results_dir, f"anomaly_detection_{base_name}")
+                run_main_anomaly_loop(video_path, ucsd_routine_map, 'likelihood', output_name)
+            print(f"--- UCSD Ped2 processing complete. Check '{results_dir}' folder. ---")
+
+    # =====================================================================
+    # == WORKFLOW 3: ORIGINAL DOWNLOADABLE DATASETS
+    # =====================================================================
+    print("\n\n--- Starting Workflow 3: Processing Original Downloadable Datasets ---")
     current_directory = os.getcwd()
-    video_name_routine = os.path.join(current_directory, 'routine_frame.mp4')
-    download_missing_video_files(video_name_routine=video_name_routine,
-                                 video_link=params_links.routine_frame_link())
-    run_main_routine_loop(video_name_routine, display=True)
 
-    video_name_test = os.path.join(current_directory, 'test1.mp4')
-    download_missing_video_files(video_name_routine=video_name_test,
-                                 video_link=params_links.test1_link())
-    run_main_anomaly_loop(video_name_test)
-    #---------------------------------  Lab 3 ------------------------------------------
+    # --- Part 3A: Handle the special test1.mp4 'likelihood' case ---
+    print("\n--- Processing special case: test1.mp4 ---")
 
-    #---------------------------------  Project  -----------------------------------------
+    # Step 1: Download and build the routine map from 'routine_frame.mp4'
+    routine_name_special = 'routine_frame.mp4'
+    routine_path_special = os.path.join(current_directory, routine_name_special)
+    download_missing_video_files(video_link=params_links.routine_frame_link(), video_name_routine=routine_path_special)
 
-    # video_name_routine = os.path.join(current_direcotry, 'grass_routine.mp4')
-    # download_missing_video_files(video_name_routine=video_name_routine,
-    #                              video_link=params_links.grass_routine_link())
-    # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_direcotry, 'grass_anomaly.mp4')
-    # download_missing_video_files(video_name_routine=video_name_test,
-    #                              video_link=params_links.grass_anomaly_link())
-    # run_main_anomaly_loop(video_name_test)
-    # video_name_routine = os.path.join(current_direcotry, 'concrete_routine.mp4')
-    # download_missing_video_files(video_name_routine=video_name_routine,
-    #                              video_link=params_links.concrete_routine_link())
-    # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_direcotry, 'concrete_anomaly.mp4')
-    # download_missing_video_files(video_name_routine=video_name_test,
-    #                              video_link=params_links.concrete_anomaly_link())
-    # run_main_anomaly_loop(video_name_test)
-    # video_name_routine = os.path.join(current_direcotry, 'hall_routine.mp4')
-    # download_missing_video_files(video_name_routine=video_name_routine,
-    #                              video_link=params_links.hall_routine_link())
-    # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_direcotry, 'hall_anomaly.mp4')
-    # download_missing_video_files(video_name_routine=video_name_test,
-    #                              video_link=params_links.hall_anomaly_link())
-    # run_main_anomaly_loop(video_name_test)
-    #---------------------------------  Project -----------------------------------------
+    # This creates the 'routine_map.pkl' needed for the next step
+    run_main_routine_loop(video_path=routine_path_special, display=False,
+                          out_video_name='object_detection_routine_frame.mp4')
+
+    # Step 2: Load the map that was just created
+    routine_map_special = None
+    if os.path.exists('routine_map.pkl'):
+        with open('routine_map.pkl', 'rb') as f:
+            routine_map_special = pickle.load(f)
+
+    # Step 3: Download and run anomaly detection on 'test1.mp4'
+    anomaly_name_special = 'test1.mp4'
+    anomaly_path_special = os.path.join(current_directory, anomaly_name_special)
+    download_missing_video_files(video_link=params_links.test1_link(), video_name_routine=anomaly_path_special)
+
+    run_main_anomaly_loop(
+        video_path=anomaly_path_special,
+        routine_map=routine_map_special,
+        mode='likelihood',
+        out_video_name=f'anomaly_detection_{os.path.splitext(anomaly_name_special)[0]}.mp4'
+    )
+
+    # --- Part 3B: Loop through the remaining 'speed' based datasets ---
+    print("\n--- Processing speed-based datasets ---")
+
+    # The list now only contains the speed-based datasets
+    speed_datasets = [
+        ('grass_routine.mp4', params_links.grass_routine_link(), 'grass_anomaly.mp4', params_links.grass_anomaly_link(),
+         'speed'),
+        ('concrete_routine.mp4', params_links.concrete_routine_link(), 'concrete_anomaly.mp4',
+         params_links.concrete_anomaly_link(), 'speed'),
+        ('hall_routine.mp4', params_links.hall_routine_link(), 'hall_anomaly.mp4', params_links.hall_anomaly_link(),
+         'speed'),
+    ]
+
+    for routine_name, routine_link, anomaly_name, anomaly_link, mode in speed_datasets:
+        print(f"\n--- Processing dataset: {anomaly_name} ---")
+        anomaly_path = os.path.join(current_directory, anomaly_name)
+        download_missing_video_files(video_link=anomaly_link, video_name_routine=anomaly_path)
+
+        # For speed mode, we don't use a routine map, so we can pass None
+        run_main_anomaly_loop(
+            video_path=anomaly_path,
+            routine_map=None,  # Not needed for speed mode
+            mode=mode,
+            out_video_name=f'anomaly_detection_{os.path.splitext(anomaly_name)[0]}.mp4'
+        )
+
+    print("\n--- All workflows complete. ---")
