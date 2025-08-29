@@ -39,7 +39,7 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_3_object_detection_csv_content.py
-        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_3_object_detection_csv_content.py"
+        setup-command: ". ./myenv/bin/activate && curl -O https://raw.githubusercontent.com/IntroToPracticalComputerVision/files_4_students/refs/heads/main/test_3_object_detection_csv_content.py"
         command: ". ./myenv/bin/activate && pytest test_3_object_detection_csv_content.py"
         timeout: 10
         max-score: 2
@@ -84,9 +84,10 @@ jobs:
       uses: classroom-resources/autograding-command-grader@v1
       with:
         test-name: test_8_tagging
-        setup-command: ". ./myenv/bin/activate && curl -O https://lab2025.netlify.app/test_8_tagging.py
-          && curl -O https://lab2025.netlify.app/tracked_objects.csv && mv tracked_objects.csv
-          tracked_objects_new.csv && mv tracked_objects_old.csv tracked_objects.csv"
+        setup-command: ". ./myenv/bin/activate && curl -O https://raw.githubusercontent.com/IntroToPracticalComputerVision/files_4_students/refs/heads/main/test_8_tagging.py
+          && curl -O https://raw.githubusercontent.com/IntroToPracticalComputerVision/files_4_students/refs/heads/main/tracked_objects.csv
+          && mv tracked_objects.csv tracked_objects_new.csv && mv tracked_objects_old.csv
+          tracked_objects.csv"
         command: ". ./myenv/bin/activate && pytest test_8_tagging.py"
         timeout: 10
         max-score: 5
