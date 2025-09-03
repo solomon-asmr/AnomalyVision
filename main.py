@@ -25,8 +25,8 @@ import zipfile, re, shutil
 
 # ---------------- UCSD Ped2 dataset: download & extract (SAFE for tests) ----------------
 
-UCSD_PED2_TRAIN_FILE_ID = "PUT_YOUR_TRAIN_ID_HERE"
-UCSD_PED2_TEST_FILE_ID  = "PUT_YOUR_TEST_ID_HERE"
+UCSD_PED2_TRAIN_FILE_ID = "1jFF0lT6R6ymblhWWROuwWp_9Cx0QiZWP"
+UCSD_PED2_TEST_FILE_ID  = "1P28lqFcjiURcIJoqFLPXyrR0BtOmr6XR"
 
 def _gdown_id_to_url(file_id: str) -> str:
     return f"https://drive.google.com/uc?id={file_id}"
