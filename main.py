@@ -23,6 +23,8 @@ from glob import glob
 import zipfile, re, shutil
 
 
+DEFAULT_FPS = 30  
+
 # ---------------- UCSD Ped2 dataset: download & extract (SAFE for tests) ----------------
 
 UCSD_PED2_TRAIN_FILE_ID = "1jFF0lT6R6ymblhWWROuwWp_9Cx0QiZWP"
@@ -159,8 +161,6 @@ def ensure_avenue_dataset(base_dir: str):
 
 
 # ---------------- Project-only artifacts & speed helpers (SAFE for tests) ----------------
-
-DEFAULT_FPS = 30  # change if your project videos differ
 
 @dataclass
 class ProjectArtifacts:
