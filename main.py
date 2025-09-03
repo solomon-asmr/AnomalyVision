@@ -1,95 +1,651 @@
-import os
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+import params_links
 import pickle
 import pandas as pd
 from datetime import datetime
 from collections import defaultdict
 import copy
-# import datetime
+import datetime
 import time
 import numpy as np
 import cv2
 # from matplotlib import pyplot as plt
-# import matplotlib
-# matplotlib.use('TkAgg')
+import matplotlib
+matplotlib.use('TkAgg')
 from pathlib import Path
 from ultralytics import YOLO
+import os
 import gdown
-import params_links
+from dataclasses import dataclass
+import math
+import json
+import zipfile
+from glob import glob
 
 
-# --------------------------------- Lab 4 ---------------------------------------------------------------------------
-def build_detections_and_routine_map(tracked_objects=None, routine_map=None, width=None, height=None):
-    # Initialize detection_frame as a black frame with the video dimensions
-    detection_frame = np.zeros((height, width, 3), dtype=np.uint8)  # Assuming 3 channels for color video
 
-    # go over all the tracked objects and:
-    if tracked_objects:
-        for track_id, data in tracked_objects.items():
-            # extract the x_upper_left, y_upper_left, x_lower_right, y_lower_right from the tracked_objects dictionary bbox key
-            x1, y1, x2, y2 = data['bbox']
+# ------------------------- Avenue dataset utilities (SAFE for tests) -------------------------
 
-            # calculate w and h
-            w = x2 - x1
-            h = y2 - y1
+AVENUE_TRAIN_FILE_ID = "1DfhKAszxs6zar0hOzRJEw46_R0fPsF2l"
+AVENUE_TEST_FILE_ID  = "1-pKz6hSsLLc_0tJo4qa9zSf9Sg51uisI"
 
-            # Ensure coordinates are within frame bounds
-            x1, y1 = max(0, x1), max(0, y1)
-            x2, y2 = min(width, x2), min(height, y2)
+def _gdown_id_to_url(file_id: str) -> str:
+    return f"https://drive.google.com/uc?id={file_id}"
 
-            if w > 0 and h > 0:  # Proceed only if width and height are positive
-                # set the current detection as np.ones by the size w,h (white rectangle)
-                detection = np.ones((h, w, 3), dtype=np.uint8) * 255  # White detection for visibility
+def _ensure_zip_and_extract(zip_path: str, url: str, extract_dir: str):
+    # If the extracted dir already exists with .avi files, skip
+    if os.path.isdir(extract_dir) and len(glob(os.path.join(extract_dir, "*.avi"))) > 0:
+        return
+    # Ensure parent exists
+    os.makedirs(os.path.dirname(zip_path), exist_ok=True)
+    # Download if missing
+    if not os.path.isfile(zip_path):
+        gdown.download(url, zip_path, quiet=False)
+    # Extract if needed
+    if not os.path.isdir(extract_dir):
+        os.makedirs(extract_dir, exist_ok=True)
+        with zipfile.ZipFile(zip_path, 'r') as z:
+            z.extractall(os.path.dirname(extract_dir))
 
-                # create the detection frame by adding the detection at location x,y
-                # Ensure slicing uses valid coordinates
-                detection_frame[y1:y2, x1:x2] = detection
+def ensure_avenue_dataset(base_dir: str):
+    """
+    Ensures avenue_train.zip and avenue_test.zip are downloaded & extracted.
+    Expected structure after extraction:
+      base_dir/
+        avenue_train/  *.avi
+        avenue_test/   *.avi
+    """
+    train_zip = os.path.join(base_dir, "avenue_train.zip")
+    test_zip  = os.path.join(base_dir, "avenue_test.zip")
+    train_dir = os.path.join(base_dir, "avenue_train")
+    test_dir  = os.path.join(base_dir, "avenue_test")
 
-                # create the routine map frame by adding the detection at location x,y
-                # Assuming routine_map is float, add 1.0 where detection occurs
-                if routine_map is not None:
-                    # Ensure routine_map has 3 channels if detection has 3
-                    routine_map[y1:y2, x1:x2] += 1.0  # Increment routine map
+    _ensure_zip_and_extract(train_zip, _gdown_id_to_url(AVENUE_TRAIN_FILE_ID), train_dir)
+    _ensure_zip_and_extract(test_zip,  _gdown_id_to_url(AVENUE_TEST_FILE_ID),  test_dir)
+
+    return train_dir, test_dir
+
+
+# ---------------- Project-only artifacts & speed helpers (SAFE for tests) ----------------
+
+DEFAULT_FPS = 30  # change if your project videos differ
+
+@dataclass
+class ProjectArtifacts:
+    project: str
+    csv_filename: str
+    routine_map_pkl: str
+    bbox_dir: str
+    od_video: str
+    anomaly_video: str
+    speed_model_pkl: str
+    speed_events_csv: str
+
+def _project_artifacts(project: str) -> ProjectArtifacts:
+    p = project.lower()
+    return ProjectArtifacts(
+        project=p,
+        csv_filename=f'{p}_tracked_objects.csv',
+        routine_map_pkl=f'{p}_routine_map.pkl',
+        bbox_dir=f'./bbox_images_{p}',
+        od_video=f'{p}_object_detection.mp4',
+        anomaly_video=f'{p}_anomaly_detection.mp4',
+        speed_model_pkl=f'{p}_speed_model.pkl',
+        speed_events_csv=f'{p}_speed_events.csv',
+    )
+
+def _ensure_dir(path: str):
+    if not os.path.exists(path):
+        os.mkdir(path)
+
+def _bbox_to_centroid(bbox):
+    # bbox = [x1, y1, x2, y2]
+    x1, y1, x2, y2 = bbox
+    return ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
+
+def _euclid(p, q):
+    return math.hypot(p[0]-q[0], p[1]-q[1])
+
+class SpeedState:
+    """Stores previous centroid & smoothed speed per track_id (project-only)."""
+    def __init__(self, alpha=0.4):
+        self.prev = {}  # track_id -> {'centroid':(cx,cy), 'speed_pxps':float, 'smooth':float}
+        self.alpha = alpha
+        self.next_id = 0  # fallback id counter if tracker yields None
+
+    def update(self, track_id, centroid, fps=DEFAULT_FPS):
+        if track_id in self.prev:
+            dpx = _euclid(centroid, self.prev[track_id]['centroid'])
+            speed_pxps = dpx * fps
+            smooth = self.alpha * speed_pxps + (1 - self.alpha) * self.prev[track_id]['smooth']
+            self.prev[track_id] = {'centroid': centroid, 'speed_pxps': speed_pxps, 'smooth': smooth}
+        else:
+            self.prev[track_id] = {'centroid': centroid, 'speed_pxps': 0.0, 'smooth': 0.0}
+        return self.prev[track_id]
+
+class SpeedModel:
+    """
+    Learns 'normal' speed per class (and '_all_') from routine video.
+    Uses robust stats: median + k * (1.4826 * MAD) as threshold.
+    """
+    def __init__(self, k=3.0):
+        self.k = k
+        self.samples = {}  # class -> list of speeds
+        self.stats = {}    # class -> dict(median, mad, sigma, thr)
+
+    def observe(self, obj_class: str, speed_value: float):
+        if not np.isfinite(speed_value):
+            return
+        self.samples.setdefault('_all_', []).append(speed_value)
+        self.samples.setdefault(obj_class, []).append(speed_value)
+
+    def finalize(self):
+        out = {}
+        for cls, arr in self.samples.items():
+            a = np.asarray(arr, dtype=np.float32)
+            if a.size == 0:
+                continue
+            med = float(np.median(a))
+            mad = float(np.median(np.abs(a - med)))
+            sigma = float(1.4826 * mad) if mad > 0 else float(np.std(a) + 1e-6)
+            thr = float(med + self.k * sigma)
+            out[cls] = {'median': med, 'mad': mad, 'sigma': sigma, 'thr': thr}
+        self.stats = out
+        return out
+
+    def save(self, path):
+        with open(path, 'wb') as f:
+            pickle.dump({'k': self.k, 'stats': self.stats}, f)
+
+    @staticmethod
+    def load(path):
+        with open(path, 'rb') as f:
+            data = pickle.load(f)
+        m = SpeedModel(k=data.get('k', 3.0))
+        m.stats = data['stats']
+        return m
+
+    def predict(self, obj_class: str, speed_value: float):
+        # choose class stats if present; else fall back to '_all_'
+        st = self.stats.get(obj_class, self.stats.get('_all_', None))
+        if st is None:
+            return False, 0.0, None  # no model
+        sigma = max(st['sigma'], 1e-6)
+        z = (speed_value - st['median']) / sigma
+        is_anom = speed_value > st['thr']
+        return bool(is_anom), float(z), st
+
+def init_system_project(video_path, project_name: str):
+    # Separate YOLO instance & tracker for project flows (does NOT affect tests)
+    model = YOLO('yolov8n.pt')  # switch to 'yolov8s.pt' if you want steadier boxes
+    results = model.track(video_path, stream=True, tracker="bytetrack.yaml")
+
+    arts = _project_artifacts(project_name)
+    _ensure_dir(arts.bbox_dir)
+
+    # Fresh CSV with speed & anomaly fields (different from tests' tracked_objects.csv)
+    csv_header = [
+        'bbox', 'track_id', 'object_name', 'time_date', 'bbox_image_path',
+        'confidence', 'score', 'tag',
+        'centroid_x', 'centroid_y', 'speed_pxps', 'speed_smooth_pxps',
+        'speed_anomaly', 'speed_z'
+    ]
+    if os.path.isfile(arts.csv_filename):
+        os.remove(arts.csv_filename)
+    pd.DataFrame(columns=csv_header).to_csv(arts.csv_filename, index=False)
+
+    # Fresh events file
+    if os.path.isfile(arts.speed_events_csv):
+        os.remove(arts.speed_events_csv)
+    pd.DataFrame(columns=['frame_start','frame_end','track_id','object_name','max_speed','mean_speed']).to_csv(
+        arts.speed_events_csv, index=False
+    )
+
+    frame_counter = 0
+    return arts, results, frame_counter
+
+def track_objects_with_speed(result, bboxes, labels, confidences, tracked_objects, bbox_path, speed_state: SpeedState, fps=DEFAULT_FPS):
+    # Robust ID source
+    if result.boxes.id is not None:
+        current_ids = result.boxes.id.cpu().numpy().tolist()
+    else:
+        current_ids = list(range(speed_state.next_id, speed_state.next_id + len(bboxes)))
+        speed_state.next_id += len(bboxes)
+
+    for index, bbox in enumerate(bboxes):
+        x1, y1, x2, y2 = map(int, bbox)
+        track_id = int(current_ids[index])
+        object_name = labels[index]
+        time_date = datetime.datetime.now().strftime('%Y-%m-%d__%H_%M_%S_%f')
+        confidence = float(np.max(confidences[index]))
+
+        # Crop save
+        bbox_image_path = os.path.join(bbox_path, f'{track_id}_{time_date}.jpg')
+        crop = result.orig_img[y1:y2, x1:x2, :]
+        if crop.size > 0:
+            crop = cv2.resize(crop, (72, 72))
+            cv2.imwrite(bbox_image_path, crop)
+
+        # Speed update
+        cx, cy = _bbox_to_centroid([x1, y1, x2, y2])
+        sp = speed_state.update(track_id, (cx, cy), fps=fps)
+
+        # Fill dict
+        tracked_objects[track_id] = {
+            'bbox': [x1, y1, x2, y2],
+            'track_id': track_id,
+            'object_name': object_name,
+            'time_date': time_date,
+            'bbox_image_path': bbox_image_path,
+            'confidence': confidence,
+            'score': np.nan,                 # anomaly score from your log-likelihood step
+            'tag': '',                       # not used here
+            'centroid_x': cx,
+            'centroid_y': cy,
+            'speed_pxps': sp['speed_pxps'],
+            'speed_smooth_pxps': sp['smooth'],
+            'speed_anomaly': 0,              # to be set in anomaly loop
+            'speed_z': 0.0,                  # to be set in anomaly loop
+        }
+    return tracked_objects
+
+def save_tracked_objects_to_csv_project(tracked_objects, csv_filename):
+    # Nothing to save this frame (e.g., no detections)
+    if not tracked_objects:
+        return
+
+    df = pd.DataFrame(list(tracked_objects.values()))
+
+    # Be defensive: only format if bbox exists and is list-like
+    if 'bbox' in df.columns:
+        def _fmt_bbox(b):
+            # already a list/tuple/np array
+            if isinstance(b, (list, tuple, np.ndarray)):
+                return str([int(v) for v in b])
+            # stringified like "[x1, y1, x2, y2]"
+            s = str(b).strip()
+            if s.startswith('[') and s.endswith(']'):
+                try:
+                    nums = [int(float(v)) for v in s[1:-1].split(',')]
+                    return str(nums)
+                except Exception:
+                    return s
+            return s
+        df['bbox'] = df['bbox'].apply(_fmt_bbox)
+
+    df.to_csv(csv_filename, mode='a', header=False, index=False)
+
+
+def build_speed_model_from_videos(video_paths, out_model_path, tracker="bytetrack.yaml"):
+    """
+    Builds a robust speed model from a list of 'normal' videos.
+    Saves to out_model_path (pkl).
+    """
+    # YOLO tracker instance (kept separate from tests)
+    model = YOLO('yolov8n.pt')
+    sp_state = SpeedState(alpha=0.4)
+    builder = SpeedModel(k=3.0)
+
+    for vp in video_paths:
+        try:
+            results = model.track(vp, stream=True, tracker=tracker)
+        except Exception as e:
+            print(f"[WARN] failed opening {vp}: {e}")
+            continue
+
+        for result in results:
+            # detect
+            bboxes, labels, confidences = detect_objects(result)
+            # track+speed (we don't need CSV here, just observations)
+            tracked_objects = {}
+            tracked_objects = track_objects_with_speed(
+                result, bboxes, labels, confidences, tracked_objects,
+                bbox_path="./bbox_images_avenue_tmp", speed_state=sp_state, fps=DEFAULT_FPS
+            )
+            for t in tracked_objects.values():
+                builder.observe(t['object_name'], t['speed_smooth_pxps'])
+
+    os.makedirs(os.path.dirname(out_model_path) or ".", exist_ok=True)
+    builder.finalize()
+    builder.save(out_model_path)
+    print(f"[Avenue] Saved speed model → {out_model_path}")
+
+
+def run_speed_anomaly_on_videos(video_paths, speed_model_path, out_root=".", tracker="bytetrack.yaml", tag="avenue_test"):
+    """
+    Runs speed-based anomaly detection on a list of videos using a prebuilt speed model.
+    Writes per-video CSVs and events under out_root.
+    """
+    if not os.path.isfile(speed_model_path):
+        raise SystemExit(f"Missing speed model at {speed_model_path}. Run Avenue train first.")
+
+    speed_model = SpeedModel.load(speed_model_path)
+    model = YOLO('yolov8n.pt')
+
+    os.makedirs(out_root, exist_ok=True)
+
+    for vp in video_paths:
+        base = os.path.splitext(os.path.basename(vp))[0]
+        csv_path   = os.path.join(out_root, f"{tag}_{base}_tracked.csv")
+        events_path= os.path.join(out_root, f"{tag}_{base}_events.csv")
+        video_out  = os.path.join(out_root, f"{tag}_{base}_anomaly.mp4")
+
+        # fresh CSV headers
+        pd.DataFrame(columns=[
+            'frame','bbox','track_id','object_name','time_date','bbox_image_path',
+            'confidence','score','tag','centroid_x','centroid_y',
+            'speed_pxps','speed_smooth_pxps','speed_anomaly','speed_z'
+        ]).to_csv(csv_path, index=False)
+
+        pd.DataFrame(columns=[
+            'frame_start','frame_end','track_id','object_name','max_speed','mean_speed'
+        ]).to_csv(events_path, index=False)
+
+        try:
+            results = model.track(vp, stream=True, tracker=tracker)
+        except Exception as e:
+            print(f"[WARN] failed opening {vp}: {e}")
+            continue
+
+        # output writer
+        h = w = None
+        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        out = None
+
+        sp_state = SpeedState(alpha=0.4)
+        min_sustain_frames = 5
+        active_events = {}
+        sustain = {}
+
+        frame_idx = 0
+
+        def _flush_event(tid, end_frame):
+            ev = active_events.pop(tid, None)
+            if not ev: return
+            row = {
+                'frame_start': ev['start'],
+                'frame_end': end_frame,
+                'track_id': tid,
+                'object_name': ev['object_name'],
+                'max_speed': np.max(ev['speeds']) if ev['speeds'] else 0.0,
+                'mean_speed': float(np.mean(ev['speeds'])) if ev['speeds'] else 0.0,
+            }
+            pd.DataFrame([row]).to_csv(events_path, mode='a', header=False, index=False)
+
+        for result in results:
+            frame_idx += 1
+
+            if h is None:
+                h, w, _ = result.orig_img.shape
+                out = cv2.VideoWriter(video_out, fourcc, DEFAULT_FPS, (w, h))
+
+            bboxes, labels, confidences = detect_objects(result)
+            tracked_objects = {}
+            tracked_objects = track_objects_with_speed(
+                result, bboxes, labels, confidences, tracked_objects,
+                bbox_path="./bbox_images_avenue_tmp", speed_state=sp_state, fps=DEFAULT_FPS
+            )
+
+            # flag speed anomaly & write CSV rows
+            rows = []
+            for tid, t in tracked_objects.items():
+                is_anom, z, _st = speed_model.predict(t['object_name'], t['speed_smooth_pxps'])
+                t['speed_anomaly'] = int(is_anom)
+                t['speed_z'] = float(z)
+
+                # CSV row with frame index
+                row = dict(t)
+                row['frame'] = frame_idx
+                rows.append(row)
+
+                # simple event logic
+                if is_anom:
+                    sustain[tid] = sustain.get(tid, 0) + 1
+                    if sustain[tid] >= min_sustain_frames:
+                        if tid not in active_events:
+                            active_events[tid] = {
+                                'start': frame_idx - min_sustain_frames + 1,
+                                'speeds': [],
+                                'object_name': t['object_name']
+                            }
+                        active_events[tid]['speeds'].append(float(t['speed_smooth_pxps']))
+                else:
+                    sustain[tid] = 0
+                    if tid in active_events:
+                        _flush_event(tid, frame_idx - 1)
+
+            if rows:
+                df = pd.DataFrame(rows)
+                # format bbox field
+                if 'bbox' in df.columns:
+                    def _fmt(b):
+                        if isinstance(b, (list, tuple, np.ndarray)):
+                            return str([int(v) for v in b])
+                        return str(b)
+                    df['bbox'] = df['bbox'].apply(_fmt)
+                df.to_csv(csv_path, mode='a', header=False, index=False)
+
+            # (optional) render output frame — here we just copy the original result
+            out.write(result.plot())
+
+        # flush remaining events
+        for tid in list(active_events.keys()):
+            _flush_event(tid, frame_idx)
+
+        if out: out.release()
+        print(f"[Avenue] Wrote: {csv_path} , {events_path} , {video_out}")
+
+
+def run_main_routine_loop_project(video_path, project_name):
+    arts, results, frame_counter = init_system_project(video_path, project_name)
+    speed_state = SpeedState(alpha=0.4)
+    speed_model_builder = SpeedModel(k=3.0)  # robust 3-sigma equivalent
+
+    routine_map = None
+    out = None
+
+    for result in results:
+        frame_counter += 1
+        tracked_objects = {}
+
+        if frame_counter == 1:
+            h, w, _ = result.orig_img.shape
+            cv2.imwrite(f'{arts.project}_background.png', result.orig_img)
+            routine_map = np.ones((h, w), dtype=np.float32)
+            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            out = cv2.VideoWriter(arts.od_video, fourcc, DEFAULT_FPS, (w, h))
+
+        # Detect & track with speed
+        bboxes, labels, confidences = detect_objects(result)
+        tracked_objects = track_objects_with_speed(
+            result, bboxes, labels, confidences, tracked_objects, arts.bbox_dir, speed_state, fps=DEFAULT_FPS
+        )
+
+        # Observe speeds to build model
+        for t in tracked_objects.values():
+            speed_model_builder.observe(t['object_name'], t['speed_smooth_pxps'])
+
+        # Save CSV
+        save_tracked_objects_to_csv_project(tracked_objects, arts.csv_filename)
+
+        # Build routine map frame & write
+        routine_map, detection_frame = build_detections_and_routine_map(tracked_objects, routine_map, w, h)
+        out.write(cv2.cvtColor((detection_frame * 255).astype(np.uint8), cv2.COLOR_GRAY2BGR))
+
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
+
+    # Save routine map and speed model
+    with open(arts.routine_map_pkl, 'wb') as f:
+        pickle.dump(routine_map, f)
+    speed_model_builder.finalize()
+    speed_model_builder.save(arts.speed_model_pkl)
+
+    if out: out.release()
+    cv2.destroyAllWindows()
+
+
+def run_main_anomaly_loop_project(video_path, project_name):
+    arts, results, frame_counter = init_system_project(video_path, project_name)
+    speed_state = SpeedState(alpha=0.4)
+
+    # Load per-project routine map
+    if not os.path.exists(arts.routine_map_pkl):
+        first = next(results)
+        h, w, _ = first.orig_img.shape
+        routine_map = np.ones((h, w), dtype=np.float32)
+        routine_map[0, 0] = 10
+        results = iter([first, *list(results)])
+    else:
+        with open(arts.routine_map_pkl, 'rb') as f:
+            routine_map = pickle.load(f)
+
+    # Load speed model (if missing, we still run but without flags)
+    speed_model = SpeedModel(k=3.0)
+    if os.path.exists(arts.speed_model_pkl):
+        speed_model = SpeedModel.load(arts.speed_model_pkl)
+
+    out = None
+
+    # simple event aggregator to avoid flicker
+    min_sustain_frames = 5  # require 5 consecutive anomalous frames to start an event
+    active_events = {}  # track_id -> {'start':frame, 'speeds':[], 'object_name':str}
+
+    def _flush_event(tid, end_frame):
+        ev = active_events.pop(tid, None)
+        if not ev: return
+        row = {
+            'frame_start': ev['start'],
+            'frame_end': end_frame,
+            'track_id': tid,
+            'object_name': ev['object_name'],
+            'max_speed': np.max(ev['speeds']) if ev['speeds'] else 0.0,
+            'mean_speed': float(np.mean(ev['speeds'])) if ev['speeds'] else 0.0,
+        }
+        pd.DataFrame([row]).to_csv(arts.speed_events_csv, mode='a', header=False, index=False)
+
+    sustain_counters = {}  # track_id -> consecutive anomalous frames
+
+    for result in results:
+        frame_counter += 1
+        tracked_objects = defaultdict(dict)
+
+        if frame_counter == 1:
+            h, w, _ = result.orig_img.shape
+            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            out = cv2.VideoWriter(arts.anomaly_video, fourcc, DEFAULT_FPS, (w, h))
+
+        # Detect & track with speed
+        bboxes, labels, confidences = detect_objects(result)
+        tracked_objects = track_objects_with_speed(
+            result, bboxes, labels, confidences, tracked_objects, arts.bbox_dir, speed_state, fps=DEFAULT_FPS
+        )
+
+        # Anomaly scoring (existing log-likelihood)
+        tracked_objects = anomaly_detection(tracked_objects, routine_map, result, height=h, width=w, out=out)
+
+        # Speed anomaly flagging + event aggregation
+        for tid, t in tracked_objects.items():
+            is_anom, z, st = speed_model.predict(t['object_name'], t['speed_smooth_pxps'])
+            t['speed_anomaly'] = int(is_anom)
+            t['speed_z'] = float(z)
+
+            # Event logic (sustained anomalies)
+            if is_anom:
+                sustain_counters[tid] = sustain_counters.get(tid, 0) + 1
+                if sustain_counters[tid] >= min_sustain_frames:
+                    if tid not in active_events:
+                        active_events[tid] = {'start': frame_counter - min_sustain_frames + 1,
+                                              'speeds': [], 'object_name': t['object_name']}
+                    active_events[tid]['speeds'].append(float(t['speed_smooth_pxps']))
+            else:
+                sustain_counters[tid] = 0
+                if tid in active_events:
+                    _flush_event(tid, frame_counter - 1)
+
+        # Save per-frame rows with speed flags
+        save_tracked_objects_to_csv_project(tracked_objects, arts.csv_filename)
+
+        # OPTIONAL: draw speed text / red box for anomaly (commented to keep batch mode clean)
+        # for t in tracked_objects.values():
+        #     x1, y1, x2, y2 = eval(t['bbox']) if isinstance(t['bbox'], str) else t['bbox']
+        #     label = f"{t['speed_smooth_pxps']:.0f}px/s"
+        #     color = (0, 0, 255) if t['speed_anomaly'] else (255, 255, 255)
+        #     cv2.putText(result.orig_img, label, (x1, max(0, y1-6)),
+        #                 cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
+
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
+
+    # Flush any remaining active events at end-of-video
+    for tid in list(active_events.keys()):
+        _flush_event(tid, frame_counter)
+
+    if out: out.release()
+    cv2.destroyAllWindows()
+
+
+def build_detections_and_routine_map(tracked_objects, routine_map, width, height):
+
+    # initialize the detection frame to zeros
+    detection_frame = np.zeros((height, width))
+
+    # go over all the tracked objects
+    for track_object_index in tracked_objects.keys():
+
+        # extract the x_upper_left, y_upper_left, x_lower_right, y_lower_right from the tracked_objects dictionary bbox key
+        (x_upper_left, y_upper_left, x_lower_right, y_lower_right) = tracked_objects[track_object_index]['bbox']
+
+        # calculate w and h
+        h = y_lower_right - y_upper_left
+        w = x_lower_right - x_upper_left
+
+         # set the current detection as np.ones by the size w,h
+        detection = np.ones((h, w))
+
+        # create the detection frame by adding the detection at location x,y
+        detection_frame[y_upper_left :y_lower_right, x_upper_left: x_lower_right] += detection
+
+        # create the routine map frame by adding the detection at location x,y
+        routine_map[y_upper_left :y_lower_right, x_upper_left: x_lower_right] += detection
 
     return routine_map, detection_frame
 
+def run_main_routine_loop(video_path):
 
-# --------------------------------- Lab 4 ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------lab3---------------------------------------------------
-
-def run_main_routine_loop(video_path=None, display=False):
-    # initialize the csv_filename, results, bbox_path, frame_counter variables
-    csv_filename, results, bbox_path, frame_counter, csv_header = init_system(video_path)
+    # initialize the csv_filename, results, bbox_path, fame_counter variables
+    csv_filename, results, bbox_path, fame_counter = init_system(video_path)
 
     for result in results:
         # Initialize dictionary to store tracked objects
         tracked_objects = {}
 
-        frame_counter += 1
-        next(results)
+        # try to Read next frame from the video if fail than break
+        try:
+            next(results)
+            fame_counter += 1
+        except Exception as e:
+            print(e)
+            break
 
         # if first frame then
-        if frame_counter == 1:
+        if fame_counter == 1:
+            # ---------------------------------------------------------lab3---------------------------------------------------
             # get the width and height from the shape of result.orig_img
+            height, width, channels = [0, 0, 0]
             height, width, channels = result.orig_img.shape
 
-            # save the first frame from result.orig_img as 'background.png' using cv2.imwwrite
+            # save the first frame from result.orig_img as 'background.png'  using cv2.imwwrite
             cv2.imwrite('background.png', result.orig_img)
 
-            # Initialize routine routine_map as a frame of ones as size of the result.orig_img
-            routine_map = np.zeros((height, width), dtype=np.float32)
-            # ---------------------------------------------------------lab3---------------------------------------------------
+            # Initialize routine routine_map as a fame of ones
+            routine_map = np.ones((height, width), dtype=np.float32)
 
-            # --------------------------------- Lab 4 ---------------------------------------------------------------------------
-
-            # Initialize output video writer for object_detection.mp4 width and height to be same as the video input
-            fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # Codec
+            # Initialize video writer for anomaly_detection.mp4  width and height to be same as the video input
             fps = 30
-            video_writer = cv2.VideoWriter('object_detection.mp4', fourcc, fps, (width, height))
-            # --------------------------------- Lab 4 ---------------------------------------------------------------------------
-
-        # ---------------------------------------------------------lab3---------------------------------------------------
+            width = int(width)
+            height = int(height)
+            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            out = cv2.VideoWriter('object_detection.mp4', fourcc, fps, (width, height))
 
         # Detect objects
         bboxes, labels, confidences = detect_objects(result)
@@ -97,140 +653,109 @@ def run_main_routine_loop(video_path=None, display=False):
         # Track objects
         tracked_objects = track_objects(result, bboxes, labels, confidences, tracked_objects, bbox_path)
 
-        # ---------------------------------------------------------lab3---------------------------------------------------
-
-        # --------------------------------- Lab 4 ---------------------------------------------------------------------------
+        # # Save tracked objects to CSV
+        save_tracked_objects_to_csv(tracked_objects, csv_filename)
 
         # build routine map
         routine_map, detection_frame = build_detections_and_routine_map(tracked_objects, routine_map, width, height)
 
-        if display:
-            # show results (original frame, detection frame, normalized routine_map as colormap_jet  # keep in comment for github
-            cv2.imshow('Original Frame', result.plot())
-            cv2.imshow('Detection Frame', detection_frame)
-            normalized_map = cv2.normalize(routine_map, None, 0, 255, cv2.NORM_MINMAX)
-            colored_map = cv2.applyColorMap(normalized_map.astype(np.uint8), cv2.COLORMAP_JET)
-            cv2.imshow('Routine Map', colored_map)
+        # multiply detection_frame by 255 and convert it to uint8 and to RGB
+        output_frame = cv2.cvtColor((detection_frame*255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
 
-        # save detection frame to the output video
 
-        # Ensure detection_frame is uint8 and 3 channels if needed for the writer
-        if detection_frame is not None:
-            # Convert to uint8 if it's not already
-            if detection_frame.dtype != np.uint8:
-                # Scale if necessary (e.g., if it's float 0-1)
-                if detection_frame.max() <= 1.0 and detection_frame.min() >= 0.0:
-                    detection_frame_uint8 = (detection_frame * 255).astype(np.uint8)
-                else:
-                    # Assume it just needs type conversion
-                    detection_frame_uint8 = detection_frame.astype(np.uint8)
-            else:
-                detection_frame_uint8 = detection_frame
+        # show results (original frame, detection fame, noamalized routine_map as colormap_jet  # keep in comment for github
+        cv2.imshow('Frame', result.plot())
+        cv2.imshow('Detections', output_frame)
+        routine_map_display = (routine_map/np.max(routine_map)*255).astype(np.uint8)
+        routine_map_display = cv2.applyColorMap(routine_map_display, cv2.COLORMAP_JET)
+        cv2.imshow('routine map', routine_map_display)
 
-            # Ensure 3 channels if writer expects color
-            if len(detection_frame_uint8.shape) == 2:  # Grayscale
-                detection_frame_uint8 = cv2.cvtColor(detection_frame_uint8, cv2.COLOR_GRAY2BGR)
-            elif detection_frame_uint8.shape[2] == 1:  # Single channel
-                detection_frame_uint8 = cv2.cvtColor(detection_frame_uint8, cv2.COLOR_GRAY2BGR)
-
-            if video_writer is not None:
-                video_writer.write(detection_frame_uint8)
+        # save detection frame
+        out.write(output_frame)
 
         # is pressed escape than break
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
-
 
     # Save routine_map.pkl
     with open('routine_map.pkl', 'wb') as f:
         pickle.dump(routine_map, f)
 
     # release the output video
-    if 'video_writer' in locals() and video_writer is not None:
-        video_writer.release()
+    out.release()
 
-    # Close all windows (optional, often used with imshow)
-    if display:
-        cv2.destroyAllWindows()
-    # --------------------------------- Lab 4 ---------------------------------------------------------------------------
+    # Close all windows
+    cv2.destroyAllWindows()
+pass
 
+def anomaly_detection(tracked_objects, routine_map, result, height=None, width=None, out=None):
 
-#------------------------------------------------------- Lab 5 -----------------------------------------------------
-
-def anomaly_detection(tracked_objects=None, routine_map=None, result=None, height=None, width=None, out=None):
     # Create probability map (normalized routine map by dividing each pixel by its maximum global value)
+    probability_map = routine_map/np.max(routine_map)
+    # probability_map[probability_map==0]=1
 
-    probability_map = routine_map / np.max(routine_map)
-
-    if np.max(routine_map) == 0:
-        probability_map = np.zeros_like(routine_map)
-    else:
-        probability_map = routine_map / np.max(routine_map)
-
-    # initialize the current_frame_detections as a zeros frame
-    _, detection_frame = build_detections_and_routine_map(tracked_objects, routine_map, width, height)
+    # create  the detection frame and send a copy of the routine map to prevent contamination
+    _, detection_frame = build_detections_and_routine_map(tracked_objects, copy.deepcopy(routine_map), width, height)
 
     # create prediction_map as a multiplication between normalized motion frame and probability map
-
-    gray_detection = cv2.cvtColor(detection_frame, cv2.COLOR_BGR2GRAY)
-    normalized_detection = gray_detection.astype(np.float32) / 255.0
-    prediction_map = normalized_detection * probability_map
+    prediction_map = detection_frame*probability_map
 
     # set pixel to 1 if prediction_map is equal to zero
-
-    prediction_map[prediction_map == 0] = 1.0
+    prediction_map[prediction_map==0]=1
 
     # create log_likelihood_map by the following formula 10*logarithm(prediction map)
+    log_likelihood_map = -np.log(prediction_map)
 
-    log_likelihood_map = 10 * np.log(prediction_map)
+    # # perform noise removal by morphological filters kernel_size_open = (3, 3) kernel_size_close = (10, 10)
+    # kernel_open = np.ones((3, 3), np.float64)
+    # kernel_close = np.ones((10, 10), np.float64)
+    # log_likelihood_map = cv2.morphologyEx(log_likelihood_map, cv2.MORPH_OPEN, kernel_open)
+    # log_likelihood_map = cv2.morphologyEx(log_likelihood_map, cv2.MORPH_CLOSE, kernel_close)
 
-    # perform noise removal by morphological filters kernel_size_open = (3, 3) kernel_size_close = (10, 10)
+    # go over all the tracked objects keys
+    for track_object_index in tracked_objects.keys():
 
-    kernel_open = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-    kernel_close = cv2.getStructuringElement(cv2.MORPH_RECT, (10, 10))
-
-    opened_map = cv2.morphologyEx(log_likelihood_map, cv2.MORPH_OPEN, kernel_open)
-    closed_map = cv2.morphologyEx(opened_map, cv2.MORPH_CLOSE, kernel_close)
-
-    # go over all the tracked objects keys and for each key perform the following:
-    for track_object_index, data in tracked_objects.items():
         # extract bounding box data
-
-        x1, y1, x2, y2 = data['bbox']
-        score_region = closed_map[y1:y2, x1:x2]
+        (x_upper_left, y_upper_left, x_lower_right, y_lower_right) = tracked_objects[track_object_index]['bbox']
 
         # calculate score as the mean score inside the bounding box
-        mean_score = np.mean(score_region) if score_region.size > 0 else 0.0
+        score = np.mean(log_likelihood_map[y_upper_left :y_lower_right, x_upper_left: x_lower_right])
 
         # add the score to the tracked objects
-        tracked_objects[track_object_index]['score'] = mean_score
-
+        tracked_objects[track_object_index]['score'] = score
     # perform threshold on the log_likelihood_map (smaller than 2) equal to zero
-
-    thresholded_map = np.where(closed_map < 2, 0, closed_map)
+    log_likelihood_map[log_likelihood_map < 2] = 0
 
     # create output frame by setting each pixel larger than zero to 255 and as uint8
-
-    output_frame = np.where(thresholded_map > 0, 255, 0).astype(np.uint8)
-    output_frame = cv2.cvtColor(output_frame, cv2.COLOR_GRAY2BGR)
+    output_frame = ((log_likelihood_map > 0) * 255).astype(np.uint8)
 
     # write output video frame
-    if out is not None:
-        out.write(output_frame)
+    output_frame = cv2.cvtColor(output_frame, cv2.COLOR_GRAY2BGR)
+    out.write(output_frame)
 
-    # show results  # keep in comment for github
-    # cv2.imshow('Frame', result.plot())
-    # cv2.imshow('anomaly frame', output_frame)
+    # show results
+    #cv2.imshow('Frame', result.plot())
+    #cv2.imshow('anomaly frame', output_frame)
 
     return tracked_objects
 
+def save_tracked_objects_to_csv(tracked_objects, csv_filename=None):
+
+    tracked_objects_df = pd.DataFrame(tracked_objects.values())
+    tracked_objects_df.to_csv(csv_filename, mode='a', header=False, index=False)
+
 
 def run_main_anomaly_loop(video_name_routine=None):
-    csv_filename, results, bbox_path, frame_counter, csv_header = init_system(video_name_routine)
+    csv_filename, results, bbox_path, frame_counter = init_system(video_name_routine)
 
-    # !!!!!!!!!!!!!!!!fix this!!!!!!!!!!!!!!! line!!!! Read routine_map from routine_map.pkl
-    with open('routine_map.pkl', 'rb') as f:
-        routine_map = pickle.load(f)
+    if os.path.exists('routine_map.pkl')==False:
+        result = next(results)
+        routine_map = np.ones((result[0].orig_img.shape[0], result[0].orig_img.shape[1]), dtype=np.float32)
+        routine_map[0,0] = 10
+    else:
+        # Read routine_map from routine_map.pkl
+        with open('routine_map.pkl', 'rb') as f:
+            routine_map = pickle.load(f)
 
     for result in results:
         # Initialize dictionary to store tracked objects
@@ -244,64 +769,40 @@ def run_main_anomaly_loop(video_name_routine=None):
             print(e)
             break
 
-        video_writer_ptr = None  # Initialize to None
-
         if frame_counter == 1:
+
             # get the height, and width, from the original frame
-            height, width, _ = result.orig_img.shape
+            height, width, channels = result.orig_img.shape
 
-            # Initialize video_writer_ptr for anomaly_detection.mp4  width and height to be same as the video input
-            fps = 30  # frame per second
+            # Initialize video writer for anomaly_detection.mp4  width and height to be same as the video input
+            fps = 30
+            width = int(width)
+            height = int(height)
             fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-            output_anomaly_video_filename = 'anomaly_detection.mp4'  # Or your preferred name
-            video_writer_ptr = cv2.VideoWriter(output_anomaly_video_filename, fourcc, fps, (width, height))
-
-
+            out = cv2.VideoWriter('anomaly_detection.mp4', fourcc, fps, (width, height))
         # Detect objects
-        bboxes, labels, confidences = detect_objects(result=result)
+        bboxes, labels, confidences = detect_objects(result)
 
         # Track objects
-        tracked_objects = track_objects(result=result,
-                                        bboxes=bboxes,
-                                        labels=labels,
-                                        confidences=confidences,
-                                        tracked_objects=tracked_objects,
-                                        bbox_path=bbox_path,
-                                        save_bbox_images=True)
+        tracked_objects = track_objects(result, bboxes, labels, confidences, tracked_objects, bbox_path)
 
         # detect anomaly
-        tracked_objects = anomaly_detection(tracked_objects=tracked_objects,
-                                            routine_map=routine_map,
-                                            result=result,
-                                            height=height,
-                                            width=width,
-                                            out=video_writer_ptr)
+        tracked_objects = anomaly_detection(tracked_objects, routine_map, result, height=height, width=width, out=out)
 
-        # --------------------------------- Lab 3 ---------------------------------------------------------------------------
-
-        # append the new tracked_objects data frame to the CSV file using values of tracked_objects.
-        # Ensure columns match the header order.
-        tracked_objects_df = pd.DataFrame(list(tracked_objects.values()))  # Convert values view to list for DataFrame
-        # Ensure all header columns exist, adding missing ones with None
-        for col in csv_header:
-            if col not in tracked_objects_df.columns:
-                tracked_objects_df[col] = None
-        # Reorder columns to match the header and append
-        tracked_objects_df = tracked_objects_df[csv_header]
-        tracked_objects_df.to_csv(csv_filename, mode='a', header=False, index=False)
-        # --------------------------------- Lab 3 ---------------------------------------------------------------------------
+        # append the new tracked_objects data frame to the CSV file. no need to save header and index
+        save_tracked_objects_to_csv(tracked_objects, csv_filename=csv_filename)
 
         # if pressed escape than break
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
 
     # Release video capture and writer
-    if video_writer_ptr is not None:
-        video_writer_ptr.release()
+    out.release()
+
     # Close all windows
+    cv2.destroyAllWindows()
 
     pass
-
-
-# --------------------------------- Lab 5 ---------------------------------------------------------------------------
 
 
 def download_missing_video_files(video_link=None,
@@ -311,175 +812,259 @@ def download_missing_video_files(video_link=None,
     pass
 
 
-# --------------------------------- Lab 3 ---------------------------------------------------------------------------
-def detect_objects(result=None):
-    bboxes = []  # please !!!!!!!!!!!!!!!!fix this!!!!!!!!!!!!!!! line to Extract bounding box coordinates (x,y,x,y) as a list of integers from results
-    # extract labels, and confidences
-    labels = []  # please !!!!!!!!!!!!!!!!fix this!!!!!!!!!!!!!!! line labels are the cls field inside boxes
-    confidences = []  # please !!!!!!!!!!!!!!!!fix this!!!!!!!!!!!!!!! line confidence is the conf field
-
-    if result.boxes is not None:
-        for box in result.boxes:
-            xyxy = box.xyxy.cpu().numpy().astype(int)[0]  # [x1, y1, x2, y2]
-            label = int(box.cls.cpu().numpy()[0])
-            confidence = float(box.conf.cpu().numpy()[0])
-
-            bboxes.append(xyxy.tolist())
-            labels.append(label)
-            confidences.append(confidence)
-
+def detect_objects(result):
+    # Extract bounding box coordinates (x,y,x,y), labels, and confidences
+    bboxes = result.boxes.xyxy.numpy().astype(np.uint16).tolist() # The boxes in [x_upper_right, y_upper_right, x_lower_left, y_lower_left] format
+    labels = [result.names[name] for name in result.boxes.cls.numpy().tolist()]
+    confidences = result.boxes.conf.numpy().tolist()
     return bboxes, labels, confidences
 
 
-def track_objects(result=None, bboxes=None, labels=None, confidences=None, tracked_objects=None, bbox_path=None,
-                  save_bbox_images=False):
-    # extract the current_ids from the result,boxes.id only if its not None else currnet_id = -1
-    track_ids = result.boxes.id.numpy() if result.boxes.id is not None else [-1] * len(bboxes)
+def track_objects(result, bboxes, labels, confidences, tracked_objects, bbox_path):
 
-    # go over all the bboxes and:
-    for i, bbox in enumerate(bboxes):
+    # extract the current_ids from the result,boxes.id only if its not None!!!
+    if result.boxes.id is not None:
+        current_ids = result.boxes.id.numpy().tolist()
+    else:
+        current_ids = -1
 
+    # go over all the bboxes
+    for index, bbox in enumerate(bboxes):
         # extract x_upper_left, y_upper_left, x_lower_right, y_lower_right from the bounding box as numpy to list
-        x1, y1, x2, y2 = bbox
+        (x_upper_left, y_upper_left, x_lower_right, y_lower_right) = map(int, bbox)
 
         # Extract tracked object information (track_id, object_name, time_date, confidence)
-        track_id = track_ids[i]
-        label_id = labels[i]
-        object_name = result.names[label_id]
-        confidence = confidences[i]
-        time_date = datetime.now().strftime('%Y%m%d_%H%M%S')
+        track_id = current_ids[index]
+        object_name = labels[index]
+        time_date = datetime.datetime.now().strftime('%Y-%m-%d__%H_%M_%S_%f')
+        confidence = confidences[index]
+
+        # bounding box image name is the track_id_time_date.jpg
+        bbox_image_path = os.path.join(bbox_path, f'{track_id}_{time_date}.jpg')
 
         # crop the bounding box from the frame
-
-        cropped_img = result.orig_img[y1:y2, x1:x2]
-
+        output_image = result.orig_img[y_upper_left:y_lower_right, x_upper_left:x_lower_right,:]
         # resize the bounding box to 72X72 pixels
+        output_image = cv2.resize(output_image, (72, 72))
+        # Save bounding box image to the bbox_image_path
+        cv2.imwrite(bbox_image_path, output_image)
 
-        resized_img = cv2.resize(cropped_img, (72, 72))
-
-        if save_bbox_images:
-            # bounding box image name is the track_id_time_date.jpg
-            filename = f"{track_id}_{time_date}.jpg"
-
-            # Save bounding box image to the bbox_path
-            bbox_image_path = os.path.join(bbox_path, filename)
-            cv2.imwrite(bbox_image_path, resized_img)
-        else:
-            #bbox_image_path equals empty string
-            bbox_image_path = ""
-
-        # Add tracked track_id, object_name, time_date, bbox_image_path confidence to a tracked_objects dictionary with the track_id as its key
+        # Add tracked track_id, object_name, time_date, confidence to a tracked_objects dictionary with the track_id as its key
         tracked_objects[track_id] = {
-            'bbox': [x1, y1, x2, y2],
+            'bbox': bbox,
             'track_id': track_id,
             'object_name': object_name,
             'time_date': time_date,
             'bbox_image_path': bbox_image_path,
-            'confidence': confidence,
-            'tag': 0.0  # Changed from None to 0.0
+            'confidence': np.max(confidence)
         }
-
     return tracked_objects
 
 
-def init_system(video_path=None):
-    # Initialize YOLOv8 model - name it "model" put in the weights of yolov8n.pt
+def init_system(video_path):
+    # Initialize YOLOv8 model
     model = YOLO('yolov8n.pt')
 
-    # set the results to be the model.track of the video_path with setting stream param to true
-    results = model.track(video_path, stream=True)
-
-    # set path for the bounding box images as ./bbox_images
+    # set path for the bounding box images as ./bbox_images and create if doesn't exists
     bbox_path = './bbox_images'
-
-    # if bbox_path doesn't exists (using os.path.exists) then create bbox_path using os.path makeing dir
     if not os.path.exists(bbox_path):
-        os.makedirs(bbox_path)
+        os.mkdir(bbox_path)
 
+    # set the results to be the model.track of the video_path with stream=True
+    results = model.track(video_path, stream=True)
     ######################## tracker + detector + recognizer #############################
-    csv_filename = 'tracked_objects.csv'  # !!!!!!!!!!!!!!!!fix this!!!!!!!!!!!!!!! line csv file name is tracked_objects.csv
 
-    # if csv file exists then delete it (use os.path.exists and os.remove)
+    # current_date is the current date
+    current_date = datetime.datetime.now().strftime('%Y-%m-%d')
 
-    if os.path.exists(csv_filename):
+    # csv file name is current_date_tracked_objects.csv
+    csv_filename = f'tracked_objects.csv'
+
+    # create a list of csv_header with the following  'bbox', 'track_id', 'object_name', 'time_date', 'confidence',
+    # 'bbox_image_path', 'score', 'tag'
+    csv_header = ['bbox', 'track_id', 'object_name', 'time_date', 'bbox_image_path', 'confidence', 'score','tag']
+
+    # Create a csv if not exists using pandas dataframe to_csv function on the csv_header list
+    if Path(csv_filename).is_file():
         os.remove(csv_filename)
-
-    # create a list of csv_header with the following  'bbox', 'track_id', 'object_name', 'time_date',
-    # 'bbox_image_path', 'confidence', 'score'
-
-    csv_header = ['bbox', 'track_id', 'object_name', 'time_date', 'bbox_image_path', 'confidence', 'score', 'tag']
-
-    # Create a csv using pandas dataframe to_csv function, set the column names to be the csv_header list index False
-    df = pd.DataFrame(columns=csv_header)
-    df.to_csv(csv_filename, index=False)
+    pd.DataFrame(columns=csv_header).to_csv(csv_filename, index=False)
 
     # set the frame_counter to zero
-    frame_counter = 0
+    fame_counter = 0
 
-    return csv_filename, results, bbox_path, frame_counter, csv_header
-
-
-# ---------------------------------------------------------lab3---------------------------------------------------
-
+    return csv_filename, results, bbox_path, fame_counter
 
 #--------------------------------- Lab 2 -----------------------------------------
-# define a function named hello_world
 def hello_world():
-    # (3)
-    # print "hello world!"
-    print("Hello World!")
+    print('Hello World!')
 
+# define a function named hello_world
+# (3)
+# print "hello world!"
 
 # (4) go to the git repo and find the problem!!!
 
 # (5)change the code such that you will get 100 in your grade!
 #--------------------------------- Lab 2 -----------------------------------------
-
-
 if __name__ == "__main__":
-    tst = 1
-    #---------------------------------  Lab 3 ------------------------------------------
+    import argparse
+    from glob import glob
 
-    current_directory = os.getcwd()
-    video_name_routine = os.path.join(current_directory, 'routine_frame.mp4')
-    download_missing_video_files(video_name_routine=video_name_routine,
-                                 video_link=params_links.routine_frame_link())
-    run_main_routine_loop(video_name_routine, display=True)
+    parser = argparse.ArgumentParser(description="Run CV pipeline")
+    parser.add_argument(
+        "--mode",
+        choices=["tests", "project", "project-one", "avenue"],
+        default="tests",
+        help=(
+            "tests = run routine_frame+test1 (same as your assignments/tests); "
+            "project = run all scenes (grass, concrete, hall) with speed detection; "
+            "project-one = run a single scene (use --scene); "
+            "avenue = download Avenue (from your Drive zips), train speed model on train split, "
+            "and/or run speed anomalies on test split."
+        ),
+    )
+    parser.add_argument(
+        "--scene",
+        choices=["grass", "concrete", "hall"],
+        help="Used only with --mode project-one",
+    )
+    # Avenue-only options
+    parser.add_argument(
+        "--split",
+        choices=["train", "test", "both"],
+        default="both",
+        help="For --mode avenue: which split(s) to process.",
+    )
+    parser.add_argument(
+        "--avenue_out",
+        default="avenue_outputs",
+        help="For --mode avenue: output directory for CSVs/videos.",
+    )
 
-    video_name_test = os.path.join(current_directory, 'test1.mp4')
-    download_missing_video_files(video_name_routine=video_name_test,
-                                 video_link=params_links.test1_link())
-    run_main_anomaly_loop(video_name_test)
+    args = parser.parse_args()
+    current_direcotry = os.getcwd()
+
+    if args.mode == "tests":
+        # === ORIGINAL ASSIGNMENT VIDEOS (used by your pytest) ===
+        video_name_routine = os.path.join(current_direcotry, 'routine_frame.mp4')
+        download_missing_video_files(video_name_routine=video_name_routine,
+                                     video_link=params_links.routine_frame_link())
+        run_main_routine_loop(video_name_routine)
+
+        video_name_test = os.path.join(current_direcotry, 'test1.mp4')
+        download_missing_video_files(video_name_routine=video_name_test,
+                                     video_link=params_links.test1_link())
+        run_main_anomaly_loop(video_name_test)
+
+    elif args.mode == "project":
+        # === PROJECT: run all scenes with speed detection (separate files per scene) ===
+        scenes = [
+            ("grass", "grass_routine.mp4", params_links.grass_routine_link(),
+                      "grass_anomaly.mp4", params_links.grass_anomaly_link()),
+            ("concrete", "concrete_routine.mp4", params_links.concrete_routine_link(),
+                        "concrete_anomaly.mp4", params_links.concrete_anomaly_link()),
+            ("hall", "hall_routine.mp4", params_links.hall_routine_link(),
+                    "hall_anomaly.mp4", params_links.hall_anomaly_link()),
+        ]
+        for scene, routine_name, routine_link, anomaly_name, anomaly_link in scenes:
+            routine_path = os.path.join(current_direcotry, routine_name)
+            anomaly_path = os.path.join(current_direcotry, anomaly_name)
+
+            download_missing_video_files(video_name_routine=routine_path, video_link=routine_link)
+            run_main_routine_loop_project(routine_path, project_name=scene)
+
+            download_missing_video_files(video_name_routine=anomaly_path, video_link=anomaly_link)
+            run_main_anomaly_loop_project(anomaly_path, project_name=scene)
+
+    elif args.mode == "project-one":
+        # === PROJECT: run just one scene (faster to test) ===
+        if not args.scene:
+            raise SystemExit("Please pass --scene grass|concrete|hall with --mode project-one")
+
+        scene = args.scene
+        routine_name = f"{scene}_routine.mp4"
+        anomaly_name = f"{scene}_anomaly.mp4"
+
+        link_map = {
+            "grass": (params_links.grass_routine_link(), params_links.grass_anomaly_link()),
+            "concrete": (params_links.concrete_routine_link(), params_links.concrete_anomaly_link()),
+            "hall": (params_links.hall_routine_link(), params_links.hall_anomaly_link()),
+        }
+        routine_link, anomaly_link = link_map[scene]
+
+        routine_path = os.path.join(current_direcotry, routine_name)
+        anomaly_path = os.path.join(current_direcotry, anomaly_name)
+
+        download_missing_video_files(video_name_routine=routine_path, video_link=routine_link)
+        run_main_routine_loop_project(routine_path, project_name=scene)
+
+        download_missing_video_files(video_name_routine=anomaly_path, video_link=anomaly_link)
+        run_main_anomaly_loop_project(anomaly_path, project_name=scene)
+
+    elif args.mode == "avenue":
+        # === AVENUE: download zips from your Drive, extract, train speed model on train split, run on test split ===
+        # Requires:
+        #   AVENUE_TRAIN_FILE_ID / AVENUE_TEST_FILE_ID set at top of file,
+        #   ensure_avenue_dataset(), build_speed_model_from_videos(), run_speed_anomaly_on_videos()
+        # How to run Avenue from CLI
+        # Train model + run test:
+        # python main.py --mode avenue --split both
+        # Only train:
+        # python main.py --mode avenue --split train
+        # Only test (requires the model already saved):
+        # python main.py --mode avenue --split test
+        
+        base_dir = current_direcotry
+
+        # 1) Ensure data present (downloads the two zips from Drive if missing; extracts to avenue_train/ & avenue_test/)
+        train_dir, test_dir = ensure_avenue_dataset(base_dir)
+        print(f"[Avenue] train dir: {train_dir}")
+        print(f"[Avenue] test  dir: {test_dir}")
+
+        # 2) Train speed model on Avenue TRAIN split
+        model_path = os.path.join(base_dir, "avenue_speed_model.pkl")
+        if args.split in ("train", "both"):
+            train_videos = sorted(glob(os.path.join(train_dir, "*.avi")))
+            if not train_videos:
+                raise SystemExit(f"[Avenue] No .avi files found in {train_dir}. Check your ZIP structure.")
+            build_speed_model_from_videos(train_videos, out_model_path=model_path)
+
+        # 3) Run speed anomalies on Avenue TEST split
+        if args.split in ("test", "both"):
+            test_videos = sorted(glob(os.path.join(test_dir, "*.avi")))
+            if not test_videos:
+                raise SystemExit(f"[Avenue] No .avi files found in {test_dir}. Check your ZIP structure.")
+            out_root = os.path.join(base_dir, args.avenue_out)
+            os.makedirs(out_root, exist_ok=True)
+            if not os.path.isfile(model_path):
+                raise SystemExit(f"[Avenue] Missing speed model at {model_path}. Run with --split train first.")
+            run_speed_anomaly_on_videos(test_videos, speed_model_path=model_path, out_root=out_root, tag="avenue_test")
+
     #---------------------------------  Lab 3 ------------------------------------------
 
     #---------------------------------  Project  -----------------------------------------
-    #
-    # video_name_routine = os.path.join(current_directory, 'grass_routine.mp4')
+
+    # video_name_routine = os.path.join(current_direcotry, 'grass_routine.mp4')
     # download_missing_video_files(video_name_routine=video_name_routine,
     #                              video_link=params_links.grass_routine_link())
     # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_directory, 'grass_anomaly.mp4')
+    # video_name_test = os.path.join(current_direcotry, 'grass_anomaly.mp4')
     # download_missing_video_files(video_name_routine=video_name_test,
     #                              video_link=params_links.grass_anomaly_link())
     # run_main_anomaly_loop(video_name_test)
-    
-    
-    # video_name_routine = os.path.join(current_directory, 'concrete_routine.mp4')
+    # video_name_routine = os.path.join(current_direcotry, 'concrete_routine.mp4')
     # download_missing_video_files(video_name_routine=video_name_routine,
     #                              video_link=params_links.concrete_routine_link())
     # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_directory, 'concrete_anomaly.mp4')
+    # video_name_test = os.path.join(current_direcotry, 'concrete_anomaly.mp4')
     # download_missing_video_files(video_name_routine=video_name_test,
     #                              video_link=params_links.concrete_anomaly_link())
     # run_main_anomaly_loop(video_name_test)
-    
-    
-    
-    # video_name_routine = os.path.join(current_directory, 'hall_routine.mp4')
+    # video_name_routine = os.path.join(current_direcotry, 'hall_routine.mp4')
     # download_missing_video_files(video_name_routine=video_name_routine,
     #                              video_link=params_links.hall_routine_link())
     # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_directory, 'hall_anomaly.mp4')
+    # video_name_test = os.path.join(current_direcotry, 'hall_anomaly.mp4')
     # download_missing_video_files(video_name_routine=video_name_test,
     #                              video_link=params_links.hall_anomaly_link())
     # run_main_anomaly_loop(video_name_test)
