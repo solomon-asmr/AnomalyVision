@@ -20,6 +20,98 @@ import math
 import json
 import zipfile
 from glob import glob
+import zipfile, re, shutil
+
+
+# ---------------- UCSD Ped2 dataset: download & extract (SAFE for tests) ----------------
+
+UCSD_PED2_TRAIN_FILE_ID = "PUT_YOUR_TRAIN_ID_HERE"
+UCSD_PED2_TEST_FILE_ID  = "PUT_YOUR_TEST_ID_HERE"
+
+def _gdown_id_to_url(file_id: str) -> str:
+    return f"https://drive.google.com/uc?id={file_id}"
+
+def _ensure_zip_and_extract(zip_path: str, url: str, extract_dir: str):
+    # If extracted and has content, skip
+    if os.path.isdir(extract_dir) and len(glob(os.path.join(extract_dir, "**", "*.tif"), recursive=True)) > 0:
+        return
+    os.makedirs(os.path.dirname(zip_path), exist_ok=True)
+    if not os.path.isfile(zip_path):
+        gdown.download(url, zip_path, quiet=False)
+    # Extract beside the zip
+    with zipfile.ZipFile(zip_path, 'r') as z:
+        z.extractall(os.path.dirname(zip_path))
+
+def ensure_ucsd_ped2_dataset(base_dir: str):
+    """
+    Ensures ucsd_ped2_train.zip and ucsd_ped2_test.zip are downloaded & extracted.
+    Returns train_root, test_root pointing to .../UCSDped2/Train and .../UCSDped2/Test
+    """
+    train_zip = os.path.join(base_dir, "ucsd_ped2_train.zip")
+    test_zip  = os.path.join(base_dir, "ucsd_ped2_test.zip")
+    # we expect extraction to create base_dir/UCSDped2/...
+    _ensure_zip_and_extract(train_zip, _gdown_id_to_url(UCSD_PED2_TRAIN_FILE_ID), os.path.join(base_dir, "UCSDped2"))
+    _ensure_zip_and_extract(test_zip,  _gdown_id_to_url(UCSD_PED2_TEST_FILE_ID),  os.path.join(base_dir, "UCSDped2"))
+
+    train_root = os.path.join(base_dir, "UCSDped2", "Train")
+    test_root  = os.path.join(base_dir, "UCSDped2", "Test")
+    if not os.path.isdir(train_root):
+        raise SystemExit(f"UCSD Ped2 train dir not found at {train_root}. Check your zip structure.")
+    if not os.path.isdir(test_root):
+        raise SystemExit(f"UCSD Ped2 test dir not found at {test_root}. Check your zip structure.")
+    return train_root, test_root
+
+
+def _natural_key(s: str):
+    # "Test001" -> ["Test", 1]; makes sorting frame names robust
+    return [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', os.path.basename(s))]
+
+def _tif_dir_to_temp_video(tif_dir: str, out_dir: str, fps: int = DEFAULT_FPS) -> str:
+    """
+    Create a temporary mp4 from a directory of .tif frames so Ultralytics tracker
+    can consume it like a video. The original .tif images are unchanged.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    frame_files = sorted(glob(os.path.join(tif_dir, "*.tif")), key=_natural_key)
+    if not frame_files:
+        raise SystemExit(f"No .tif frames in {tif_dir}")
+    # Read first frame to get size
+    first = cv2.imread(frame_files[0])
+    if first is None:
+        raise SystemExit(f"Failed to read first tif {frame_files[0]}")
+    h, w = first.shape[:2]
+    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+    clip_name = os.path.basename(tif_dir.rstrip(os.sep))
+    out_path = os.path.join(out_dir, f"{clip_name}.mp4")
+    vw = cv2.VideoWriter(out_path, fourcc, fps, (w, h))
+    for f in frame_files:
+        img = cv2.imread(f)
+        if img is None:
+            continue
+        if img.shape[0] != h or img.shape[1] != w:
+            img = cv2.resize(img, (w, h))
+        vw.write(img)
+    vw.release()
+    return out_path
+
+def _gt_masks_to_frame_labels(gt_dir: str) -> list[int]:
+    """
+    For UCSD Ped2 TestXXX_gt folder: returns per-frame 0/1 labels.
+    A frame is anomalous if the corresponding mask image has any non-zero pixel.
+    Supports .tif or .bmp masks.
+    """
+    mask_files = sorted(
+        glob(os.path.join(gt_dir, "*.tif")) + glob(os.path.join(gt_dir, "*.bmp")),
+        key=_natural_key
+    )
+    labels = []
+    for mf in mask_files:
+        m = cv2.imread(mf, cv2.IMREAD_GRAYSCALE)
+        if m is None:
+            labels.append(0)
+        else:
+            labels.append(int((m > 0).any()))
+    return labels
 
 
 
@@ -27,6 +119,7 @@ from glob import glob
 
 AVENUE_TRAIN_FILE_ID = "1DfhKAszxs6zar0hOzRJEw46_R0fPsF2l"
 AVENUE_TEST_FILE_ID  = "1-pKz6hSsLLc_0tJo4qa9zSf9Sg51uisI"
+
 
 def _gdown_id_to_url(file_id: str) -> str:
     return f"https://drive.google.com/uc?id={file_id}"
@@ -434,6 +527,227 @@ def run_speed_anomaly_on_videos(video_paths, speed_model_path, out_root=".", tra
         if out: out.release()
         print(f"[Avenue] Wrote: {csv_path} , {events_path} , {video_out}")
 
+def build_speed_model_ucsd_ped2(train_root: str, out_model_path: str, fps: int = DEFAULT_FPS):
+    """
+    Builds a robust speed model from UCSD Ped2 TrainXXX folders.
+    """
+    model = YOLO('yolov8n.pt')
+    sp_state = SpeedState(alpha=0.4)
+    builder = SpeedModel(k=3.0)
+
+    temp_dir = os.path.join(train_root, "_temp_ucsd_videos")
+    os.makedirs(temp_dir, exist_ok=True)
+
+    train_clips = sorted(glob(os.path.join(train_root, "Train*")), key=_natural_key)
+    if not train_clips:
+        raise SystemExit(f"No TrainXXX dirs found under {train_root}")
+
+    for clip_dir in train_clips:
+        try:
+            vid = _tif_dir_to_temp_video(clip_dir, temp_dir, fps=fps)
+        except Exception as e:
+            print(f"[UCSD] Skipping {clip_dir}: {e}")
+            continue
+
+        try:
+            results = model.track(vid, stream=True, tracker="bytetrack.yaml")
+        except Exception as e:
+            print(f"[UCSD] Tracker failed on {vid}: {e}")
+            continue
+
+        for result in results:
+            bboxes, labels, confidences = detect_objects(result)
+            tracked_objects = {}
+            tracked_objects = track_objects_with_speed(
+                result, bboxes, labels, confidences, tracked_objects,
+                bbox_path="./bbox_images_ucsd_tmp", speed_state=sp_state, fps=fps
+            )
+            for t in tracked_objects.values():
+                builder.observe(t['object_name'], t['speed_smooth_pxps'])
+
+    builder.finalize()
+    os.makedirs(os.path.dirname(out_model_path) or ".", exist_ok=True)
+    builder.save(out_model_path)
+    print(f"[UCSD] Saved speed model → {out_model_path}")
+
+    # Clean temp videos
+    try:
+        shutil.rmtree(temp_dir)
+    except Exception:
+        pass
+
+
+def run_speed_anomaly_ucsd_ped2(test_root: str, speed_model_path: str, out_root="ucsd_ped2_outputs", fps: int = DEFAULT_FPS):
+    """
+    For each TestXXX folder (and its TestXXX_gt), builds a temp mp4, runs speed anomalies,
+    writes:
+      - ucsd_ped2_<clip>_tracked.csv  (per-object, per-frame with speed_anomaly)
+      - ucsd_ped2_<clip>_events.csv   (sustained anomalies)
+      - ucsd_ped2_<clip>_anomaly.mp4  (annotated)
+      - ucsd_ped2_metrics.csv (aggregated per-clip frame-F1/precision/recall)
+    """
+    if not os.path.isfile(speed_model_path):
+        raise SystemExit(f"[UCSD] Missing speed model at {speed_model_path}. Run train first.")
+
+    speed_model = SpeedModel.load(speed_model_path)
+    model = YOLO('yolov8n.pt')
+    os.makedirs(out_root, exist_ok=True)
+
+    temp_dir = os.path.join(test_root, "_temp_ucsd_videos")
+    os.makedirs(temp_dir, exist_ok=True)
+
+    metrics_rows = []
+
+    test_clips = sorted(glob(os.path.join(test_root, "Test*")), key=_natural_key)
+    # filter out *_gt folders from the list we treat as frames dir
+    test_clips = [d for d in test_clips if not d.endswith("_gt")]
+
+    for clip_dir in test_clips:
+        clip_name = os.path.basename(clip_dir)
+        gt_dir = clip_dir + "_gt"
+        has_gt = os.path.isdir(gt_dir)
+
+        csv_path    = os.path.join(out_root, f"ucsd_ped2_{clip_name}_tracked.csv")
+        events_path = os.path.join(out_root, f"ucsd_ped2_{clip_name}_events.csv")
+        video_out   = os.path.join(out_root, f"ucsd_ped2_{clip_name}_anomaly.mp4")
+
+        pd.DataFrame(columns=[
+            'frame','bbox','track_id','object_name','time_date','bbox_image_path',
+            'confidence','score','tag','centroid_x','centroid_y',
+            'speed_pxps','speed_smooth_pxps','speed_anomaly','speed_z'
+        ]).to_csv(csv_path, index=False)
+        pd.DataFrame(columns=[
+            'frame_start','frame_end','track_id','object_name','max_speed','mean_speed'
+        ]).to_csv(events_path, index=False)
+
+        # make temp video
+        try:
+            vid = _tif_dir_to_temp_video(clip_dir, temp_dir, fps=fps)
+        except Exception as e:
+            print(f"[UCSD] Skipping {clip_dir}: {e}")
+            continue
+
+        try:
+            results = model.track(vid, stream=True, tracker="bytetrack.yaml")
+        except Exception as e:
+            print(f"[UCSD] Tracker failed on {vid}: {e}")
+            continue
+
+        h = w = None
+        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        out = None
+
+        sp_state = SpeedState(alpha=0.4)
+        min_sustain_frames = 5
+        active_events, sustain = {}, {}
+
+        frame_idx = 0
+        frame_pred_any = {}  # frame -> 0/1 (any speed anomaly in frame)
+
+        def _flush_event(tid, end_frame):
+            ev = active_events.pop(tid, None)
+            if not ev: return
+            row = {
+                'frame_start': ev['start'],
+                'frame_end': end_frame,
+                'track_id': tid,
+                'object_name': ev['object_name'],
+                'max_speed': np.max(ev['speeds']) if ev['speeds'] else 0.0,
+                'mean_speed': float(np.mean(ev['speeds'])) if ev['speeds'] else 0.0,
+            }
+            pd.DataFrame([row]).to_csv(events_path, mode='a', header=False, index=False)
+
+        for result in results:
+            frame_idx += 1
+            if h is None:
+                h, w, _ = result.orig_img.shape
+                out = cv2.VideoWriter(video_out, fourcc, fps, (w, h))
+
+            bboxes, labels, confidences = detect_objects(result)
+            tracked_objects = {}
+            tracked_objects = track_objects_with_speed(
+                result, bboxes, labels, confidences, tracked_objects,
+                bbox_path="./bbox_images_ucsd_tmp", speed_state=sp_state, fps=fps
+            )
+
+            rows = []
+            frame_has_anom = 0
+            for tid, t in tracked_objects.items():
+                is_anom, z, _st = speed_model.predict(t['object_name'], t['speed_smooth_pxps'])
+                t['speed_anomaly'] = int(is_anom)
+                t['speed_z'] = float(z)
+                frame_has_anom |= int(is_anom)
+
+                row = dict(t)
+                row['frame'] = frame_idx
+                rows.append(row)
+
+                # event logic
+                if is_anom:
+                    sustain[tid] = sustain.get(tid, 0) + 1
+                    if sustain[tid] >= min_sustain_frames:
+                        if tid not in active_events:
+                            active_events[tid] = {
+                                'start': frame_idx - min_sustain_frames + 1,
+                                'speeds': [],
+                                'object_name': t['object_name']
+                            }
+                        active_events[tid]['speeds'].append(float(t['speed_smooth_pxps']))
+                else:
+                    sustain[tid] = 0
+                    if tid in active_events:
+                        _flush_event(tid, frame_idx - 1)
+
+            frame_pred_any[frame_idx] = frame_has_anom
+
+            if rows:
+                df = pd.DataFrame(rows)
+                if 'bbox' in df.columns:
+                    def _fmt(b):
+                        if isinstance(b, (list, tuple, np.ndarray)):
+                            return str([int(v) for v in b])
+                        return str(b)
+                    df['bbox'] = df['bbox'].apply(_fmt)
+                df.to_csv(csv_path, mode='a', header=False, index=False)
+
+            out.write(result.plot())
+
+        # flush remaining events
+        for tid in list(active_events.keys()):
+            _flush_event(tid, frame_idx)
+
+        if out: out.release()
+        print(f"[UCSD] Wrote: {csv_path} , {events_path} , {video_out}")
+
+        # ---- Optional: evaluate vs GT frame labels
+        if has_gt:
+            gt = _gt_masks_to_frame_labels(gt_dir)
+            # align lengths
+            max_f = min(len(gt), max(frame_pred_any.keys()) if frame_pred_any else 0)
+            y_true = np.array(gt[:max_f], dtype=int)
+            y_pred = np.array([frame_pred_any.get(i+1, 0) for i in range(max_f)], dtype=int)
+
+            tp = int(((y_true == 1) & (y_pred == 1)).sum())
+            fp = int(((y_true == 0) & (y_pred == 1)).sum())
+            fn = int(((y_true == 1) & (y_pred == 0)).sum())
+            precision = tp / (tp + fp + 1e-9)
+            recall    = tp / (tp + fn + 1e-9)
+            f1        = 2 * precision * recall / (precision + recall + 1e-9)
+            metrics_rows.append({
+                'clip': clip_name, 'frames_eval': max_f,
+                'tp': tp, 'fp': fp, 'fn': fn,
+                'precision': precision, 'recall': recall, 'f1': f1
+            })
+
+    # save summary metrics
+    if metrics_rows:
+        pd.DataFrame(metrics_rows).to_csv(os.path.join(out_root, "ucsd_ped2_metrics.csv"), index=False)
+
+    # Clean temp videos
+    try:
+        shutil.rmtree(temp_dir)
+    except Exception:
+        pass
 
 def run_main_routine_loop_project(video_path, project_name):
     arts, results, frame_counter = init_system_project(video_path, project_name)
@@ -911,29 +1225,36 @@ if __name__ == "__main__":
     from glob import glob
 
     parser = argparse.ArgumentParser(description="Run CV pipeline")
+
+    # ---------------------------- MODES ----------------------------
     parser.add_argument(
         "--mode",
-        choices=["tests", "project", "project-one", "avenue"],
+        choices=["tests", "project", "project-one", "avenue", "ucsd-ped2"],
         default="tests",
         help=(
             "tests = run routine_frame+test1 (same as your assignments/tests); "
             "project = run all scenes (grass, concrete, hall) with speed detection; "
             "project-one = run a single scene (use --scene); "
-            "avenue = download Avenue (from your Drive zips), train speed model on train split, "
-            "and/or run speed anomalies on test split."
+            "avenue = download Avenue (Drive zips), train speed model on train split, "
+            "and/or run speed anomalies on test split; "
+            "ucsd-ped2 = download UCSD Ped2 (Drive zips), train on TrainXXX, "
+            "and run speed anomalies on TestXXX using GT masks for frame metrics."
         ),
     )
+
+    # ------------------------- PROJECT ARGS ------------------------
     parser.add_argument(
         "--scene",
         choices=["grass", "concrete", "hall"],
         help="Used only with --mode project-one",
     )
-    # Avenue-only options
+
+    # -------------------------- AVENUE ARGS ------------------------
     parser.add_argument(
         "--split",
         choices=["train", "test", "both"],
         default="both",
-        help="For --mode avenue: which split(s) to process.",
+        help="For --mode avenue / --mode ucsd-ped2: which split(s) to process.",
     )
     parser.add_argument(
         "--avenue_out",
@@ -941,8 +1262,43 @@ if __name__ == "__main__":
         help="For --mode avenue: output directory for CSVs/videos.",
     )
 
+    # ------------------------- UCSD-PED2 ARGS ----------------------
+    parser.add_argument(
+        "--ucsd_out",
+        default="ucsd_ped2_outputs",
+        help="For --mode ucsd-ped2: output directory for CSVs/videos/metrics.",
+    )
+    parser.add_argument(
+        "--fps",
+        type=int,
+        default=30,  # set to your DEFAULT_FPS if you have it globally
+        help="FPS to assume when converting UCSD Ped2 .tif frame folders to temporary videos.",
+    )
+
+    # -------------------------- PARSE & RUN ------------------------
     args = parser.parse_args()
     current_direcotry = os.getcwd()
+
+    # ---------------------------- HELP -----------------------------
+    # How to run TESTS flow from CLI (same as pytest path used by assignments):
+    #   python main.py --mode tests
+    #
+    # How to run PROJECT (all three scenes) from CLI:
+    #   python main.py --mode project
+    #
+    # How to run PROJECT for a single scene:
+    #   python main.py --mode project-one --scene hall
+    #
+    # How to run Avenue from CLI:
+    #   Train + Test: python main.py --mode avenue --split both
+    #   Train only :  python main.py --mode avenue --split train
+    #   Test only  :  python main.py --mode avenue --split test
+    #
+    # How to run UCSD Ped2 from CLI:
+    #   Train + Test: python main.py --mode ucsd-ped2 --split both
+    #   Train only :  python main.py --mode ucsd-ped2 --split train
+    #   Test only  :  python main.py --mode ucsd-ped2 --split test
+    #   (Optionally add --fps 25 if your Ped2 conversion should use 25 fps)
 
     if args.mode == "tests":
         # === ORIGINAL ASSIGNMENT VIDEOS (used by your pytest) ===
@@ -1002,34 +1358,25 @@ if __name__ == "__main__":
         run_main_anomaly_loop_project(anomaly_path, project_name=scene)
 
     elif args.mode == "avenue":
-        # === AVENUE: download zips from your Drive, extract, train speed model on train split, run on test split ===
-        # Requires:
-        #   AVENUE_TRAIN_FILE_ID / AVENUE_TEST_FILE_ID set at top of file,
-        #   ensure_avenue_dataset(), build_speed_model_from_videos(), run_speed_anomaly_on_videos()
-        # How to run Avenue from CLI
-        # Train model + run test:
-        # python main.py --mode avenue --split both
-        # Only train:
-        # python main.py --mode avenue --split train
-        # Only test (requires the model already saved):
-        # python main.py --mode avenue --split test
-        
-        base_dir = current_direcotry
+        # === AVENUE: download zips from Drive, extract, train on train split, run on test split ===
+        # How to run Avenue from CLI:
+        #   Train + Test: python main.py --mode avenue --split both
+        #   Train only :  python main.py --mode avenue --split train
+        #   Test only  :  python main.py --mode avenue --split test
 
-        # 1) Ensure data present (downloads the two zips from Drive if missing; extracts to avenue_train/ & avenue_test/)
+        base_dir = current_direcotry
         train_dir, test_dir = ensure_avenue_dataset(base_dir)
         print(f"[Avenue] train dir: {train_dir}")
         print(f"[Avenue] test  dir: {test_dir}")
 
-        # 2) Train speed model on Avenue TRAIN split
         model_path = os.path.join(base_dir, "avenue_speed_model.pkl")
+
         if args.split in ("train", "both"):
             train_videos = sorted(glob(os.path.join(train_dir, "*.avi")))
             if not train_videos:
                 raise SystemExit(f"[Avenue] No .avi files found in {train_dir}. Check your ZIP structure.")
             build_speed_model_from_videos(train_videos, out_model_path=model_path)
 
-        # 3) Run speed anomalies on Avenue TEST split
         if args.split in ("test", "both"):
             test_videos = sorted(glob(os.path.join(test_dir, "*.avi")))
             if not test_videos:
@@ -1038,34 +1385,29 @@ if __name__ == "__main__":
             os.makedirs(out_root, exist_ok=True)
             if not os.path.isfile(model_path):
                 raise SystemExit(f"[Avenue] Missing speed model at {model_path}. Run with --split train first.")
-            run_speed_anomaly_on_videos(test_videos, speed_model_path=model_path, out_root=out_root, tag="avenue_test")
+            run_speed_anomaly_on_videos(test_videos, speed_model_path=model_path,
+                                        out_root=out_root, tag="avenue_test")
 
-    #---------------------------------  Lab 3 ------------------------------------------
+    elif args.mode == "ucsd-ped2":
+        # === UCSD Ped2: download zips from Drive, extract, train on TrainXXX, run on TestXXX ===
+        # How to run UCSD Ped2 from CLI:
+        #   Train + Test: python main.py --mode ucsd-ped2 --split both
+        #   Train only :  python main.py --mode ucsd-ped2 --split train
+        #   Test only  :  python main.py --mode ucsd-ped2 --split test
+        #   (Optionally add --fps 25 if needed: python main.py --mode ucsd-ped2 --split both --fps 25)
 
-    #---------------------------------  Project  -----------------------------------------
+        base_dir = current_direcotry
+        train_root, test_root = ensure_ucsd_ped2_dataset(base_dir)
+        print(f"[UCSD] train root: {train_root}")
+        print(f"[UCSD] test  root: {test_root}")
 
-    # video_name_routine = os.path.join(current_direcotry, 'grass_routine.mp4')
-    # download_missing_video_files(video_name_routine=video_name_routine,
-    #                              video_link=params_links.grass_routine_link())
-    # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_direcotry, 'grass_anomaly.mp4')
-    # download_missing_video_files(video_name_routine=video_name_test,
-    #                              video_link=params_links.grass_anomaly_link())
-    # run_main_anomaly_loop(video_name_test)
-    # video_name_routine = os.path.join(current_direcotry, 'concrete_routine.mp4')
-    # download_missing_video_files(video_name_routine=video_name_routine,
-    #                              video_link=params_links.concrete_routine_link())
-    # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_direcotry, 'concrete_anomaly.mp4')
-    # download_missing_video_files(video_name_routine=video_name_test,
-    #                              video_link=params_links.concrete_anomaly_link())
-    # run_main_anomaly_loop(video_name_test)
-    # video_name_routine = os.path.join(current_direcotry, 'hall_routine.mp4')
-    # download_missing_video_files(video_name_routine=video_name_routine,
-    #                              video_link=params_links.hall_routine_link())
-    # run_main_routine_loop(video_name_routine)
-    # video_name_test = os.path.join(current_direcotry, 'hall_anomaly.mp4')
-    # download_missing_video_files(video_name_routine=video_name_test,
-    #                              video_link=params_links.hall_anomaly_link())
-    # run_main_anomaly_loop(video_name_test)
-    #---------------------------------  Project -----------------------------------------
+        model_path = os.path.join(base_dir, "ucsd_ped2_speed_model.pkl")
+
+        if args.split in ("train", "both"):
+            build_speed_model_ucsd_ped2(train_root, out_model_path=model_path, fps=args.fps)
+
+        if args.split in ("test", "both"):
+            if not os.path.isfile(model_path):
+                raise SystemExit(f"[UCSD] Missing speed model at {model_path}. Run with --split train first.")
+            run_speed_anomaly_ucsd_ped2(test_root, speed_model_path=model_path,
+                                        out_root=args.ucsd_out, fps=args.fps)

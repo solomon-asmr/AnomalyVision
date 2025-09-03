@@ -152,3 +152,11 @@ ipython_config.py
 # Keep your code, tests, configs, docs by default
 # (No ignore needed — this section is for clarifying intent)
 # *.py, tests, README.md, requirements.txt, params_links.py, etc. remain tracked.
+
+# Generated artifacts
+tracked_objects.csv
+avenue_outputs/
+ucsd_ped2_outputs/
+bbox_images_*/
+*.mp4
+*.pkl
