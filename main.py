@@ -978,11 +978,11 @@ def run_main_routine_loop(video_path):
 
 
         # show results (original frame, detection fame, noamalized routine_map as colormap_jet  # keep in comment for github
-        cv2.imshow('Frame', result.plot())
-        cv2.imshow('Detections', output_frame)
+        # cv2.imshow('Frame', result.plot())
+        # cv2.imshow('Detections', output_frame)
         routine_map_display = (routine_map/np.max(routine_map)*255).astype(np.uint8)
         routine_map_display = cv2.applyColorMap(routine_map_display, cv2.COLORMAP_JET)
-        cv2.imshow('routine map', routine_map_display)
+        # cv2.imshow('routine map', routine_map_display)
 
         # save detection frame
         out.write(output_frame)

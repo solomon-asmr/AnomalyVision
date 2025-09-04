@@ -135,7 +135,7 @@ class TaggingSystem:
                     (bbox[0], bbox[1] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
         self.display_img[bbox[1]:bbox[3], bbox[0]:bbox[2], :] = cv2.resize(self.bbox_image, [bbox[2] - bbox[0],
                                                                                              bbox[3] - bbox[1]])
-        cv2.imshow('image', self.display_img)
+        # cv2.imshow('image', self.display_img)
         cv2.setWindowTitle('image', self.title)
         self.key_pressed = cv2.waitKey(33)
         # print(self.key_pressed)
