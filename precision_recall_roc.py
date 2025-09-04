@@ -84,8 +84,9 @@ def generate_precision_recall_auc_graphs(y_true, y_predict, version, show_thresh
 if __name__ == "__main__":
     y_true = [1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0]
 
-    y_predict = np.linspace(1, 0, len(y_true), dtype=np.float32)
-
+    y_predict = ((100 * np.arange(1, -1 / (len(y_true) - 1), -1 / (len(y_true) - 1))).astype(np.int32)).astype(
+        np.float32) / 100
+    
     generate_precision_recall_auc_graphs(y_true, y_predict, version='v1', show_threshold=False)
     y_true = [1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0]
     generate_precision_recall_auc_graphs(y_true, y_predict, version='v2', show_threshold=False)
