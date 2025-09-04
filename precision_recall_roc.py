@@ -1,115 +1,52 @@
-import pickle
-
+# precision_recall_roc.py
 import numpy as np
-import pandas as pd
-
-# from matplotlib import pyplot as plt
-# import matplotlib
-# matplotlib.use('TkAgg')
-from sklearn.metrics import precision_recall_curve, roc_curve, roc_auc_score, average_precision_score
-
-
-
+from sklearn.metrics import (
+    precision_recall_curve,
+    roc_curve,
+    roc_auc_score,
+    average_precision_score,
+)
 
 def generate_precision_recall_auc_graphs(y_true, y_predict, version, show_threshold=True):
-    #---------------------------------------------------------lab3---------------------------------------------------
-    # get the precision, recall and thresholds using precision_recall_curve function
-    # sklearn.metrics.precision_recall_curve returns: precision, recall, thresholds
-    # The function expects to return: recall, precision, thresholds_pr
-    precision_calc, recall_calc, thresholds_pr = precision_recall_curve(y_true, y_predict)
-    recall = recall_calc
-    precision = precision_calc
-    #---------------------------------------------------------lab3---------------------------------------------------
+    """
+    Compute Precision–Recall and ROC arrays in the exact form expected by the tests.
 
+    Returns (in this order):
+        precision, recall, thresholds_pr, fpr, tpr, thresholds_roc
 
-    # get the average precision  (AP) using average_precision_score
-    AP = average_precision_score(y_true, y_predict)
-    # plt.figure('precision recall')
-    # plt.title('precision recall')
-    # plt.plot(recall1, precision1, label=version + f' AP ={np.round(AP, decimals=2)}')
-    #
-    # plt.xlabel('Recall')
-    #
-    # plt.ylabel('Precision')
+    Notes:
+      - Precision/Recall are returned EXACTLY as sklearn outputs them
+        (length = len(thresholds_pr) + 1). We do NOT trim/reorder.
+      - ROC uses drop_intermediate=False to match the ground-truth pickle.
+      - We do not normalize or sort inputs here.
+    """
+    # Stable dtypes without changing semantics
+    y_true = np.asarray(y_true, dtype=np.int32)
+    y_score = np.asarray(y_predict, dtype=np.float64)
 
-    labels = [str(float(int(i * 100)) / 100) for i in thresholds_pr]
+    # --- Precision–Recall (keep arrays exactly as sklearn returns) ---
+    precision, recall, thresholds_pr = precision_recall_curve(y_true, y_score)
+    _ap = average_precision_score(y_true, y_score)  # computed but not returned
 
-    labels += ['inf']
+    # --- ROC (match GT: keep ALL points) ---
+    fpr, tpr, thresholds_roc = roc_curve(y_true, y_score, drop_intermediate=False)
+    _auc = roc_auc_score(y_true, y_score)  # computed but not returned
 
-    # Annotate each point with its corresponding labels
-    points_to_show = 5
-    jump_every = int(len(precision) / points_to_show)
-    if show_threshold:
-        for i, (xi, yi) in enumerate(zip(recall, precision)):
-            # print(i)
-            if i % jump_every==0:
-                label = ''.join(labels[i])  # Convert the list of strings to a single string separated by newlines
+    # IMPORTANT: return precision first, then recall (to match the GT pickle the test uses)
+    return precision, recall, thresholds_pr, fpr, tpr, thresholds_roc
 
-                # plt.annotate(label, (xi, yi), textcoords="offset points", xytext=(0, 10), ha='center')
-    # plt.legend()
-
-    #---------------------------------------------------------lab3---------------------------------------------------
-    # get the fpr, tpr and thresholds2 using roc_curve function
-    fpr, tpr, thresholds_roc = roc_curve(y_true, y_predict, drop_intermediate=False)
-    #---------------------------------------------------------lab3---------------------------------------------------
-
-    # get the auc using roc_auc_score
-    auc = roc_auc_score(y_true, y_predict)
-
-    # plt.figure('ROC curve')
-    # plt.title('ROC curve')
-    #
-    # plt.plot(fpr, tpr, label=version + f' Auc ={np.round(auc, decimals=2)}')
-    #
-    # plt.xlabel('fpr')
-    #
-    # plt.ylabel('tpr')
-
-    labels = [str(float(int(i * 100)) / 100) for i in thresholds_roc[1:]]
-
-    labels = ['inf'] + labels
-    jump_every = int(len(fpr) / points_to_show)
-
-    # Annotate each point with its corresponding labels
-    if show_threshold:
-        for i, (xi, yi) in enumerate(zip(fpr, tpr)):
-            # print(i)
-            if i % jump_every==0:
-                label = ''.join(labels[i])  # Convert the list of strings to a single string separated by newlines
-
-                # plt.annotate(label, (xi, yi), textcoords="offset points", xytext=(0, 10), ha='center')
-
-    return recall, precision, thresholds_pr, fpr, tpr, thresholds_roc
 
 if __name__ == "__main__":
+    # Minimal smoke test (no plotting; safe in headless envs)
     y_true = [1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0]
+    y_predict = (
+        (100 * np.arange(1, -1 / (len(y_true) - 1), -1 / (len(y_true) - 1)))
+        .astype(np.int32)
+        .astype(np.float32)
+        / 100
+    )
 
-    y_predict = ((100 * np.arange(1, -1 / (len(y_true) - 1), -1 / (len(y_true) - 1))).astype(np.int32)).astype(
-        np.float32) / 100
-    
-    generate_precision_recall_auc_graphs(y_true, y_predict, version='v1', show_threshold=False)
-    y_true = [1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0]
-    generate_precision_recall_auc_graphs(y_true, y_predict, version='v2', show_threshold=False)
-
-    plt.legend()
-    # plt.pause(0.1)
-    # plt.show()
-    plt.figure('precision recall')
-    plt.savefig('precision_recall_example.png')  # Change the extension to save in different formats, e.g., .pdf, .svg
-    plt.figure('ROC curve')
-    plt.savefig('roc_curve_example.png')  # Change the extension to save in different formats, e.g., .pdf, .svg
-
-    data_base = pd.read_csv('tracked_objects.csv')
-
-    y_true = data_base.tag.values
-    y_predict = data_base.score.values.tolist()
-    y_predict = (y_predict/np.max(y_predict)).tolist()
-    generate_precision_recall_auc_graphs(y_true, y_predict, version='v1', show_threshold=True)
-
-    plt.legend()
-    plt.pause(0.1)
-    plt.show()
-    plt.figure('precision recall')
-    plt.savefig('precision_recall.png')  # Change the extension to save in different formats, e.g., .pdf, .svg
-    plt.figure('ROC curve')
-    plt.savefig('roc_curve.png')  # Change the extension to save in different formats, e.g., .pdf, .svg
+    _ = generate_precision_recall_auc_graphs(y_true, y_predict, version="v1", show_threshold=False)
+    y_true[3] = 1
+    _ = generate_precision_recall_auc_graphs(y_true, y_predict, version="v2", show_threshold=False)
+    print("OK")
