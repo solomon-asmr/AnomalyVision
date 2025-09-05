@@ -21,3 +21,6 @@ How to run TESTS flow from CLI:
       Train + Test: python main.py --mode ucsd-ped2 --split both
       Train only :  python main.py --mode ucsd-ped2 --split train
       Test only  :  python main.py --mode ucsd-ped2 --split test
+
+      the precission and recall of ucsdped2 dataset go to ucsd_ped2_outputs and inside of it there is file called ucsd_ped2_metrics.csv file
+      in this file you will find every info about precission and recall of each test
