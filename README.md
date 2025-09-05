@@ -24,3 +24,9 @@ How to run TESTS flow from CLI:
 
       the precission and recall of ucsdped2 dataset go to ucsd_ped2_outputs and inside of it there is file called ucsd_ped2_metrics.csv file
       in this file you will find every info about precission and recall of each test
+
+Performance Patterns:
+
+High Precision Clips: Test004, Test008, Test009, Test010, Test011 (>0.95)
+High Recall Clips: Test002 (0.95), Test011 (0.79), Test006 (0.75)
+Balanced Performance: Test011 shows the best balance of precision (0.999) and recall (0.79)
