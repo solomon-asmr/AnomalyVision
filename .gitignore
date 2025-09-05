@@ -55,6 +55,7 @@ ENV/
 env.bak/
 venv.bak/
 vision_env/
+tagged_gt.csv
 
 # Type checkers / debug
 .mypy_cache/
@@ -121,6 +122,14 @@ tracked_objects.csv
 tagged.csv
 *tracked*.csv
 *events*.csv
+*speeds.csv
+*speed*.csv 
+fpr_tpr_thresholds.csv
+roc_curve.csv
+precision_recall.csv
+average_precision.csv
+*.csv
+*.pkl
 
 # Course demo/generated images
 background.png
@@ -160,3 +169,11 @@ ucsd_ped2_outputs/
 bbox_images_*/
 *.mp4
 *.pkl
+
+*_temp_ucsd_videos/
+ucsd_ped2_test/
+ucsd_ped2_train/
+ucsd_ped2_test.zip
+ucsd_ped2_train.zip
+ucsd_speed_model.pkl
+# =========================

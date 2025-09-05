@@ -26,95 +26,217 @@ import zipfile, re, shutil
 DEFAULT_FPS = 30  
 
 # ---------------- UCSD Ped2 dataset: download & extract (SAFE for tests) ----------------
+UCSD_PED2_TRAIN_FILE_ID = "1c12jRwO2J5pAubPe53akFKA4ZWNEN1FK"
+UCSD_PED2_TEST_FILE_ID  = "12NXqQV3xIdDcgHgA-wCN7bDcn6pgfGK0"
 
-UCSD_PED2_TRAIN_FILE_ID = "1jFF0lT6R6ymblhWWROuwWp_9Cx0QiZWP"
-UCSD_PED2_TEST_FILE_ID  = "1P28lqFcjiURcIJoqFLPXyrR0BtOmr6XR"
 
 def _gdown_id_to_url(file_id: str) -> str:
     return f"https://drive.google.com/uc?id={file_id}"
 
-def _ensure_zip_and_extract(zip_path: str, url: str, extract_dir: str):
-    # If extracted and has content, skip
-    if os.path.isdir(extract_dir) and len(glob(os.path.join(extract_dir, "**", "*.tif"), recursive=True)) > 0:
-        return
-    os.makedirs(os.path.dirname(zip_path), exist_ok=True)
+# ---- UCSD Ped2 extractor (used only by ensure_ucsd_ped2_dataset) ----
+def _ensure_zip_and_extract_ucsd(zip_path: str, url: str, extract_root: str, must_dir: str | None = None):
+    """
+    Download zip if missing, then extract into `extract_root`.
+    If `must_dir` (relative to extract_root) already exists and contains *.tif frames,
+    skip extraction. This avoids the 'Train extracted so skip Test' issue.
+    """
+    os.makedirs(extract_root, exist_ok=True)
+
+    if must_dir:
+        expected_dir = os.path.join(extract_root, must_dir)
+        if os.path.isdir(expected_dir):
+            if glob(os.path.join(expected_dir, "**", "*.tif"), recursive=True):
+                return
+
     if not os.path.isfile(zip_path):
         gdown.download(url, zip_path, quiet=False)
-    # Extract beside the zip
-    with zipfile.ZipFile(zip_path, 'r') as z:
-        z.extractall(os.path.dirname(zip_path))
 
+    with zipfile.ZipFile(zip_path, "r") as z:
+        z.extractall(extract_root)
+
+
+def _has_frames(dir_path: str) -> bool:
+    return bool(glob(os.path.join(dir_path, "**", "*.tif"), recursive=True))
+
+def _find_split_root(search_root: str, split_name: str) -> str | None:
+    """
+    Recursively find a directory named 'Train' or 'Test' (case-insensitive)
+    that actually contains *.tif frames (possibly in nested folders like Train001/…).
+    """
+    target = split_name.lower()
+    for root, dirs, files in os.walk(search_root):
+        if os.path.basename(root).lower() == target:
+            if _has_frames(root):
+                return root
+    # Fallback: any directory containing frames and whose *children* look like Train###/Test###.
+    # This catches zips with missing uppercase split folder.
+    for root, dirs, files in os.walk(search_root):
+        for d in dirs:
+            if re.match(rf"{split_name}\d+", d, flags=re.IGNORECASE):
+                seq_dir = os.path.join(root, d)
+                if _has_frames(seq_dir):
+                    return root
+    return None
 def ensure_ucsd_ped2_dataset(base_dir: str):
     """
-    Ensures ucsd_ped2_train.zip and ucsd_ped2_test.zip are downloaded & extracted.
-    Returns train_root, test_root pointing to .../UCSDped2/Train and .../UCSDped2/Test
+    Download + extract Ped2 zips, then locate Train/Test roots even if the zip
+    has extra wrapper folders. Returns (train_root, test_root).
     """
     train_zip = os.path.join(base_dir, "ucsd_ped2_train.zip")
     test_zip  = os.path.join(base_dir, "ucsd_ped2_test.zip")
-    # we expect extraction to create base_dir/UCSDped2/...
-    _ensure_zip_and_extract(train_zip, _gdown_id_to_url(UCSD_PED2_TRAIN_FILE_ID), os.path.join(base_dir, "UCSDped2"))
-    _ensure_zip_and_extract(test_zip,  _gdown_id_to_url(UCSD_PED2_TEST_FILE_ID),  os.path.join(base_dir, "UCSDped2"))
 
-    train_root = os.path.join(base_dir, "UCSDped2", "Train")
-    test_root  = os.path.join(base_dir, "UCSDped2", "Test")
-    if not os.path.isdir(train_root):
-        raise SystemExit(f"UCSD Ped2 train dir not found at {train_root}. Check your zip structure.")
-    if not os.path.isdir(test_root):
-        raise SystemExit(f"UCSD Ped2 test dir not found at {test_root}. Check your zip structure.")
+    _ensure_zip_and_extract_ucsd(
+        train_zip,
+        _gdown_id_to_url(UCSD_PED2_TRAIN_FILE_ID),
+        extract_root=base_dir,
+        must_dir=os.path.join("UCSDped2", "Train"),
+    )
+    _ensure_zip_and_extract_ucsd(
+        test_zip,
+        _gdown_id_to_url(UCSD_PED2_TEST_FILE_ID),
+        extract_root=base_dir,
+        must_dir=os.path.join("UCSDped2", "Test"),
+    )
+
+    # Try expected layout first
+    expected_train = os.path.join(base_dir, "UCSDped2", "Train")
+    expected_test  = os.path.join(base_dir, "UCSDped2", "Test")
+
+    def _has_frames(p: str) -> bool:
+        return bool(glob(os.path.join(p, "**", "*.tif"), recursive=True))
+
+    train_root = expected_train if os.path.isdir(expected_train) and _has_frames(expected_train) else None
+    test_root  = expected_test  if os.path.isdir(expected_test)  and _has_frames(expected_test)  else None
+
+    # Fallback: search anywhere
+    def _find_split_root(search_root: str, split_name: str) -> str | None:
+        target = split_name.lower()
+        for root, dirs, _ in os.walk(search_root):
+            if os.path.basename(root).lower() == target and _has_frames(root):
+                return root
+        for root, dirs, _ in os.walk(search_root):
+            for d in dirs:
+                if re.match(rf"{split_name}\d+", d, flags=re.IGNORECASE):
+                    seq_dir = os.path.join(root, d)
+                    if _has_frames(seq_dir):
+                        return root
+        return None
+
+    if not train_root:
+        train_root = _find_split_root(base_dir, "Train")
+    if not test_root:
+        test_root = _find_split_root(base_dir, "Test")
+
+    if not train_root or not test_root:
+        candidates = sorted(set(
+            str(Path(p).parent) for p in glob(os.path.join(base_dir, "**", "*.tif"), recursive=True)
+        ))
+        sample = "\n  - " + "\n  - ".join(candidates[:15]) if candidates else " (no .tif found anywhere)"
+        raise SystemExit(
+            "Couldn't locate UCSD Ped2 Train/Test after extraction.\n"
+            "Expected to find sequences like Train001/*.tif and Test001/*.tif under some Train/Test folder.\n"
+            f"Sample of folders that contain .tif frames:{sample}"
+        )
+
     return train_root, test_root
 
 
 def _natural_key(s: str):
-    # "Test001" -> ["Test", 1]; makes sorting frame names robust
-    return [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', os.path.basename(s))]
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", os.path.basename(s))]
 
 def _tif_dir_to_temp_video(tif_dir: str, out_dir: str, fps: int = DEFAULT_FPS) -> str:
     """
-    Create a temporary mp4 from a directory of .tif frames so Ultralytics tracker
-    can consume it like a video. The original .tif images are unchanged.
+    Create an MP4 from a directory of .tif frames.
+    Ensures frames are uint8 + 3-channel BGR and the same size.
     """
     os.makedirs(out_dir, exist_ok=True)
     frame_files = sorted(glob(os.path.join(tif_dir, "*.tif")), key=_natural_key)
     if not frame_files:
         raise SystemExit(f"No .tif frames in {tif_dir}")
-    # Read first frame to get size
-    first = cv2.imread(frame_files[0])
+
+    def _to_bgr_uint8(img: np.ndarray | None) -> np.ndarray | None:
+        if img is None:
+            return None
+
+        # Convert bit depth to uint8 if needed (handles uint16/float)
+        if img.dtype != np.uint8:
+            if np.issubdtype(img.dtype, np.integer):
+                maxv = np.iinfo(img.dtype).max
+                img = (img.astype(np.float32) * (255.0 / maxv)).astype(np.uint8) if maxv > 0 else img.astype(np.uint8)
+            else:
+                img = np.clip(img * 255.0, 0, 255).astype(np.uint8)
+
+        # Ensure exactly 3 channels
+        if img.ndim == 2:
+            img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        elif img.ndim == 3:
+            c = img.shape[2]
+            if c == 1:
+                img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+            elif c == 4:
+                img = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+            elif c != 3:
+                # Fallback: repeat first channel to 3
+                img = np.repeat(img[:, :, :1], 3, axis=2)
+        else:
+            # Unexpected shape; fallback to a 3-channel view
+            img = img.reshape(img.shape[0], img.shape[1], 1)
+            img = np.repeat(img, 3, axis=2)
+
+        return img
+
+    # First frame defines (w, h)
+    first_raw = cv2.imread(frame_files[0], cv2.IMREAD_UNCHANGED)
+    first = _to_bgr_uint8(first_raw)
     if first is None:
         raise SystemExit(f"Failed to read first tif {frame_files[0]}")
     h, w = first.shape[:2]
-    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+
     clip_name = os.path.basename(tif_dir.rstrip(os.sep))
     out_path = os.path.join(out_dir, f"{clip_name}.mp4")
+    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
     vw = cv2.VideoWriter(out_path, fourcc, fps, (w, h))
-    for f in frame_files:
-        img = cv2.imread(f)
+    if not vw.isOpened():
+        raise SystemExit(f"Failed to create video writer at {out_path}")
+
+    vw.write(first)
+    for f in frame_files[1:]:
+        raw = cv2.imread(f, cv2.IMREAD_UNCHANGED)
+        img = _to_bgr_uint8(raw)
         if img is None:
             continue
         if img.shape[0] != h or img.shape[1] != w:
-            img = cv2.resize(img, (w, h))
+            img = cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA)
         vw.write(img)
+
     vw.release()
+
+    # Sanity check: ensure the file is readable and not empty
+    if not (os.path.isfile(out_path) and os.path.getsize(out_path) > 1000):
+        raise SystemExit(f"Failed to write video {out_path} (size={os.path.getsize(out_path) if os.path.exists(out_path) else 0})")
+
+    # Optional: verify decode
+    cap = cv2.VideoCapture(out_path)
+    ok, frm = cap.read()
+    cap.release()
+    if not ok or frm is None or (frm.ndim != 3 or frm.shape[2] != 3):
+        raise SystemExit(f"Video written but cannot be decoded properly: {out_path}")
+
     return out_path
 
+
+
 def _gt_masks_to_frame_labels(gt_dir: str) -> list[int]:
-    """
-    For UCSD Ped2 TestXXX_gt folder: returns per-frame 0/1 labels.
-    A frame is anomalous if the corresponding mask image has any non-zero pixel.
-    Supports .tif or .bmp masks.
-    """
     mask_files = sorted(
         glob(os.path.join(gt_dir, "*.tif")) + glob(os.path.join(gt_dir, "*.bmp")),
-        key=_natural_key
+        key=_natural_key,
     )
     labels = []
     for mf in mask_files:
         m = cv2.imread(mf, cv2.IMREAD_GRAYSCALE)
-        if m is None:
-            labels.append(0)
-        else:
-            labels.append(int((m > 0).any()))
+        labels.append(int((m is not None) and (m > 0).any()))
     return labels
-
+# =============================================================================== 
 
 
 # ------------------------- Avenue dataset utilities (SAFE for tests) -------------------------
@@ -125,21 +247,24 @@ AVENUE_TEST_FILE_ID  = "1-pKz6hSsLLc_0tJo4qa9zSf9Sg51uisI"
 
 def _gdown_id_to_url(file_id: str) -> str:
     return f"https://drive.google.com/uc?id={file_id}"
-
-def _ensure_zip_and_extract(zip_path: str, url: str, extract_dir: str):
-    # If the extracted dir already exists with .avi files, skip
-    if os.path.isdir(extract_dir) and len(glob(os.path.join(extract_dir, "*.avi"))) > 0:
+# ---- Avenue extractor (used only by ensure_avenue_dataset) ----
+def _ensure_zip_and_extract_avenue(zip_path: str, url: str, extract_dir: str):
+    """
+    For Avenue we expect .avi files under `extract_dir` after extraction.
+    Skip if they already exist.
+    """
+    if os.path.isdir(extract_dir) and glob(os.path.join(extract_dir, "*.avi")):
         return
-    # Ensure parent exists
+
     os.makedirs(os.path.dirname(zip_path), exist_ok=True)
-    # Download if missing
+
     if not os.path.isfile(zip_path):
         gdown.download(url, zip_path, quiet=False)
-    # Extract if needed
-    if not os.path.isdir(extract_dir):
-        os.makedirs(extract_dir, exist_ok=True)
-        with zipfile.ZipFile(zip_path, 'r') as z:
-            z.extractall(os.path.dirname(extract_dir))
+
+    # Most Avenue zips contain their own top-level folder; extract next to extract_dir
+    os.makedirs(os.path.dirname(extract_dir), exist_ok=True)
+    with zipfile.ZipFile(zip_path, 'r') as z:
+        z.extractall(os.path.dirname(extract_dir))
 
 def ensure_avenue_dataset(base_dir: str):
     """
@@ -154,8 +279,8 @@ def ensure_avenue_dataset(base_dir: str):
     train_dir = os.path.join(base_dir, "avenue_train")
     test_dir  = os.path.join(base_dir, "avenue_test")
 
-    _ensure_zip_and_extract(train_zip, _gdown_id_to_url(AVENUE_TRAIN_FILE_ID), train_dir)
-    _ensure_zip_and_extract(test_zip,  _gdown_id_to_url(AVENUE_TEST_FILE_ID),  test_dir)
+    _ensure_zip_and_extract_avenue(train_zip, _gdown_id_to_url(AVENUE_TRAIN_FILE_ID), train_dir)
+    _ensure_zip_and_extract_avenue(test_zip,  _gdown_id_to_url(AVENUE_TEST_FILE_ID),  test_dir)
 
     return train_dir, test_dir
 
