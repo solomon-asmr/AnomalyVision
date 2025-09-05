@@ -208,23 +208,23 @@ Generates precision-recall and ROC curves.
  Directory Structure After Running
 
 
-project/
-├── main.py                           Main execution script
-├── tagging.py                        Interactive annotation tool
-├── precision_recall_roc.py           Evaluation metrics
-├── requirements.txt                  Dependencies
-├── yolov8n.pt                       YOLO model (auto-downloaded)
-├── *_tracked_objects.csv            Tracking results
-├── *_speed_events.csv               Speed anomaly events
-├── *.mp4                            Input/output videos
-├── *.pkl                            Models and routine maps
-├── bbox_images*/                    Cropped object images
-├── avenue_outputs/                  Avenue dataset results
-├── ucsd_ped2_outputs/              UCSD evaluation results
-├── avenue_train/                    Avenue training data
-├── avenue_test/                     Avenue test data
-├── ucsd_ped2_train/                UCSD training data
-└── ucsd_ped2_test/                 UCSD test data
+    project/
+    ├── main.py                           Main execution script
+    ├── tagging.py                        Interactive annotation tool
+    ├── precision_recall_roc.py           Evaluation metrics
+    ├── requirements.txt                  Dependencies
+    ├── yolov8n.pt                       YOLO model (auto-downloaded)
+    ├── *_tracked_objects.csv            Tracking results
+    ├── *_speed_events.csv               Speed anomaly events
+    ├── *.mp4                            Input/output videos
+    ├── *.pkl                            Models and routine maps
+    ├── bbox_images*/                    Cropped object images
+    ├── avenue_outputs/                  Avenue dataset results
+    ├── ucsd_ped2_outputs/              UCSD evaluation results
+    ├── avenue_train/                    Avenue training data
+    ├── avenue_test/                     Avenue test data
+    ├── ucsd_ped2_train/                UCSD training data
+    └── ucsd_ped2_test/                 UCSD test data
 
 
  System Capabilities
