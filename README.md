@@ -30,49 +30,49 @@ The system will automatically install required packages, but here's what it uses
 
  1. Clone the Repository
 
-git clone https://github.com/IntroToPracticalComputerVision/labs-3-6-project-preparation-ofek-and-solomon.git
-cd labs-3-6-project-preparation-ofek-and-solomon
+        git clone https://github.com/IntroToPracticalComputerVision/labs-3-6-project-preparation-ofek-and-solomon.git
+        cd labs-3-6-project-preparation-ofek-and-solomon
 
-and create virtual environment and activate it 
+    and create virtual environment and activate it 
 
  2. Install Dependencies
 
-pip install -r requirements.txt
+         pip install -r requirements.txt
 
 
  3. Run Basic Tests (Recommended First Step)
 
-python main.py --mode tests
+        python main.py --mode tests
 
-This will:
-- Download basic test videos automatically
-- Run object detection and tracking
-- Create anomaly detection outputs
-- Generate `tracked_objects.csv`, `routine_map.pkl`, `anomaly_detection.mp4`
+   This will:
+   - Download basic test videos automatically
+   - Run object detection and tracking
+   - Create anomaly detection outputs
+   - Generate `tracked_objects.csv`, `routine_map.pkl`, `anomaly_detection.mp4`
 
  Main Operating Modes
  --------------------------
 
  Mode 1: Basic Tests (Same as Original Assignments)
 
-python main.py --mode tests
+    python main.py --mode tests
 
-Expected outputs:
-- `background.png` - First frame of routine video
-- `object_detection.mp4` - Video with bounding boxes
-- `anomaly_detection.mp4` - Video highlighting anomalies
-- `tracked_objects.csv` - Object tracking data
-- `routine_map.pkl` - Learned normal behavior patterns
+   Expected outputs:
+   - `background.png` - First frame of routine video
+   - `object_detection.mp4` - Video with bounding boxes
+   - `anomaly_detection.mp4` - Video highlighting anomalies
+   - `tracked_objects.csv` - Object tracking data
+   - `routine_map.pkl` - Learned normal behavior patterns
 
  Mode 2: Full Project Analysis (All Scenes)
 
-python main.py --mode project
+    python main.py --mode project
 
-What this does:
-- Processes grass, concrete, and hall scenes
-- Adds speed anomaly detection
-- Creates separate outputs for each scene
-- Generates comprehensive tracking data with speed metrics
+  What this does:
+  - Processes grass, concrete, and hall scenes
+  - Adds speed anomaly detection
+  - Creates separate outputs for each scene
+  - Generates comprehensive tracking data with speed metrics
 
 Expected outputs per scene (grass/concrete/hall):
 - `{scene}_background.png`
@@ -86,45 +86,50 @@ Expected outputs per scene (grass/concrete/hall):
 
  Mode 3: Single Scene Analysis (Faster Testing)
 
-python main.py --mode project-one --scene grass
-python main.py --mode project-one --scene concrete
-python main.py --mode project-one --scene hall
+     python main.py --mode project-one --scene grass
+     python main.py --mode project-one --scene concrete
+     python main.py --mode project-one --scene hall
 
 
  Mode 4: Avenue Dataset Evaluation
 
  Train speed model + run test evaluation
-python main.py --mode avenue --split both
+ 
+      python main.py --mode avenue --split both
 
  Or run separately:
-python main.py --mode avenue --split train   Build speed model
-python main.py --mode avenue --split test    Run anomaly detection
+ 
+      python main.py --mode avenue --split train   Build speed model
+      python main.py --mode avenue --split test    Run anomaly detection
 
-Expected outputs:
-- `avenue_speed_model.pkl` - Trained speed model
-- `avenue_outputs/` directory with 21 test video results
-- Each test video produces: `_tracked.csv`, `_events.csv`, `_anomaly.mp4`
+   Expected outputs:
+   - `avenue_speed_model.pkl` - Trained speed model
+   - `avenue_outputs/` directory with 21 test video results
+   - Each test video produces: `_tracked.csv`, `_events.csv`, `_anomaly.mp4`
 
  Mode 5: UCSD Ped2 Academic Evaluation
 
  Full evaluation with metrics
-python main.py --mode ucsd-ped2 --split both
+ 
+       python main.py --mode ucsd-ped2 --split both
 
  Or run separately:
-python main.py --mode ucsd-ped2 --split train   Build speed model  
-python main.py --mode ucsd-ped2 --split test    Run evaluation
+ 
+       python main.py --mode ucsd-ped2 --split train   Build speed model  
+       python main.py --mode ucsd-ped2 --split test    Run evaluation
 
-Expected outputs:
-- `ucsd_ped2_speed_model.pkl` - Trained speed model
-- `ucsd_ped2_outputs/` directory with:
-  - Per-clip tracking: `ucsd_ped2_Test001_tracked.csv`, etc.
-  - Per-clip events: `ucsd_ped2_Test001_events.csv`, etc.
-  - Per-clip videos: `ucsd_ped2_Test001_anomaly.mp4`, etc.
-  - `ucsd_ped2_metrics.csv` - Performance metrics (precision, recall, F1)
+   Expected outputs:
+   - `ucsd_ped2_speed_model.pkl` - Trained speed model
+   - `ucsd_ped2_outputs/` directory with:
+     - Per-clip tracking: `ucsd_ped2_Test001_tracked.csv`, etc.
+     - Per-clip events: `ucsd_ped2_Test001_events.csv`, etc.
+     - Per-clip videos: `ucsd_ped2_Test001_anomaly.mp4`, etc.
+     - `ucsd_ped2_metrics.csv` - Performance metrics (precision, recall, F1)
 
  Understanding the Results
-
+--------------------------------
  Key Output Files
+ -------------------------
 
 1. Tracking CSVs contain:
    
@@ -151,10 +156,11 @@ Based on the UCSD Ped2 evaluation:
 - Average Recall: 0.61
 
  Interactive Tools
+ ------------------
 
  Manual Annotation Tool
 
-python tagging.py
+    python tagging.py
 
 Controls:
 - `f` - Next frame
@@ -168,12 +174,12 @@ Controls:
 
  Evaluation Metrics
 
-python precision_recall_roc.py
+      python precision_recall_roc.py
 
 Generates precision-recall and ROC curves.
 
  Troubleshooting
-
+----------------------
  Common Issues
 
 1. Missing YOLO model: The system automatically downloads `yolov8n.pt`
@@ -188,6 +194,7 @@ Generates precision-recall and ROC curves.
 - YOLO model: ~6MB
 
  Verification Steps
+ --------------------
 
 1. Check basic functionality:
    
@@ -206,6 +213,7 @@ Generates precision-recall and ROC curves.
    - `tracked_objects.csv` (after any mode)
 
  Directory Structure After Running
+ ---------------------------------
 
 
     project/
@@ -228,6 +236,7 @@ Generates precision-recall and ROC curves.
 
 
  System Capabilities
+ ---------------------
 
  What the System Detects
 1. Spatial Anomalies: People in unusual locations
@@ -236,11 +245,13 @@ Generates precision-recall and ROC curves.
 4. Multi-object Tracking: Maintains identity across frames
 
  Supported Datasets
+ ---------------------
 - Custom Project Videos: Grass, concrete, hall scenes
 - Avenue Dataset: 21 training + 21 test surveillance videos
 - UCSD Ped2: Academic benchmark with ground truth masks
 
  Technical Features
+ -------------------
 - Real-time processing (30 FPS capability)
 - Robust statistical modeling (median + MAD)
 - Exponential smoothing for noise reduction
@@ -248,7 +259,7 @@ Generates precision-recall and ROC curves.
 - Comprehensive evaluation metrics
 
  Expected Runtime
-
+----------------------
 - Tests mode: ~5-10 minutes
 - Project mode: ~30-45 minutes (all scenes)
 - Avenue mode: ~2-3 hours (full dataset)
@@ -267,7 +278,7 @@ If you encounter issues:
 The system is designed to be robust and handle most edge cases automatically. All datasets and models are downloaded automatically on first run.
 
  Academic Validation
-
+------------------------
 This system has been tested on standard computer vision benchmarks:
 - UCSD Ped2: Achieves competitive F1-scores (up to 0.885)
 - Avenue Dataset: Successfully detects speed anomalies
